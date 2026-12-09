@@ -47,7 +47,10 @@ def get_debate_orchestrator() -> DebateOrchestrator:
     """Singleton DebateOrchestrator configured from Settings."""
     settings = get_settings()
     return DebateOrchestrator(
-        provider=GeminiProvider(api_key=settings.gemini_api_key),
+        provider=GeminiProvider(
+            api_key=settings.gemini_api_key,
+            model_override=settings.gemini_model_override,
+        ),
         cache=DebateCache(
             cache_dir=settings.cache_dir,
             ttl_seconds=settings.gemini_cache_ttl_seconds,

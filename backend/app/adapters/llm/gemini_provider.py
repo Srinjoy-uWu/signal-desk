@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import asyncio
-import random
+import hashlib
 import re
+import time
 from typing import TypeVar
 from google import genai
 from google.genai import types
@@ -31,6 +32,7 @@ def _strip_additional_properties(schema: object) -> object:
         return [_strip_additional_properties(item) for item in schema]
     return schema
 
+
 _DISALLOWED_MODEL_KEYWORDS = (
     "latest",
     "tts",
@@ -45,18 +47,29 @@ _DISALLOWED_MODEL_KEYWORDS = (
 )
 
 
+def compute_key_fingerprint(api_key: str | None) -> str:
+    """Return a non-secret 12-char SHA-256 fingerprint for an API key."""
+    cleaned = (api_key or "").strip()
+    if not cleaned or cleaned == "your_gemini_api_key_here":
+        return "unconfigured"
+    return hashlib.sha256(cleaned.encode("utf-8")).hexdigest()[:12]
+
+
 def select_flash_models_from_list(
-    models: list[object], *, max_candidates: int = 6
+    models: list[object],
+    *,
+    max_candidates: int = 6,
+    model_override: str | None = None,
 ) -> list[str]:
-    """Select up to max_candidates supported Flash-Lite (preferred) and Flash models."""
-    candidates: list[tuple[tuple[int, int, tuple[int, ...]], str]] = []
+    """Select up to max_candidates supported Gemini models ordered by key capability."""
+    candidates: list[tuple[tuple[int, int, int, tuple[int, ...]], str]] = []
 
     for m in models:
         raw_name = getattr(m, "name", None) or ""
         model_id = raw_name.removeprefix("models/")
         lower = model_id.lower()
 
-        if "flash" not in lower:
+        if "gemini" not in lower:
             continue
         if any(bad in lower for bad in _DISALLOWED_MODEL_KEYWORDS):
             continue
@@ -69,29 +82,51 @@ def select_flash_models_from_list(
         if actions and not any("generatecontent" in str(a).lower() for a in actions):
             continue
 
-        # Prefer explicit versioned models; prefer flash-lite first for higher Free Tier RPD quota
         nums = tuple(int(x) for x in re.findall(r"\d+", lower))
         if not nums:
             continue
-        is_lite = 1 if "lite" in lower else 0
-        is_stable = 1 if ("preview" not in lower and "exp" not in lower) else 0
-        candidates.append(((is_lite, is_stable, nums), model_id))
 
-    if any(item[0][2][0] >= 3 for item in candidates):
+        major = nums[0]
+        is_stable = 1 if ("preview" not in lower and "exp" not in lower) else 0
+        if major >= 4:
+            # Prefer 4.x general-purpose models (e.g. gemini-4-hydrogen, gemini-4-neon)
+            tier_rank = 3
+            sub_rank = 2 if "hydrogen" in lower else (1 if "neon" in lower else 0)
+        elif "lite" in lower:
+            tier_rank = 2
+            sub_rank = 1
+        elif "flash" in lower:
+            tier_rank = 1
+            sub_rank = 1
+        elif "pro" in lower:
+            tier_rank = 0
+            sub_rank = 0
+        else:
+            continue
+
+        candidates.append(((1 if major >= 4 else 0, tier_rank, is_stable, nums + (sub_rank,)), model_id))
+
+    if any(item[0][3][0] >= 3 for item in candidates):
         candidates = [
             item
             for item in candidates
-            if item[0][2][0] >= 3 and "2.5" not in item[1].lower()
+            if item[0][3][0] >= 3 and "2.5" not in item[1].lower()
         ]
 
     if not candidates:
         raise LLMUnavailableError(
-            "No supported versioned Flash model with generateContent found via runtime discovery."
+            "No supported versioned Gemini model with generateContent found via runtime discovery."
         )
 
     candidates.sort(key=lambda item: item[0], reverse=True)
     seen: set[str] = set()
     ordered: list[str] = []
+
+    if model_override and model_override.strip():
+        ov = model_override.strip().removeprefix("models/")
+        ordered.append(ov)
+        seen.add(ov)
+
     for _, model_id in candidates:
         if model_id not in seen:
             seen.add(model_id)
@@ -102,7 +137,7 @@ def select_flash_models_from_list(
 
 
 def select_flash_model_from_list(models: list[object]) -> str:
-    """Select the top supported, versioned Flash model from google-genai models.list()."""
+    """Select the top supported, versioned Gemini model from google-genai models.list()."""
     return select_flash_models_from_list(models, max_candidates=1)[0]
 
 
@@ -111,20 +146,63 @@ class GeminiProvider:
 
     provider_name = "gemini"
 
-    def __init__(self, api_key: str | None) -> None:
-        cleaned = (api_key or "").strip()
-        if cleaned == "your_gemini_api_key_here":
-            cleaned = ""
-        self._api_key = cleaned or None
+    def __init__(
+        self,
+        api_key: str | None,
+        *,
+        model_override: str | None = None,
+        cooldown_seconds: float = 60.0,
+    ) -> None:
+        self._api_key: str | None = None
+        self._key_fingerprint: str = "unconfigured"
+        self._model_override = (model_override or "").strip() or None
+        self._cooldown_seconds = cooldown_seconds
         self._client: genai.Client | None = None
         self._candidate_models: list[str] = []
         self._retired_models: set[str] = set()
+        self._rate_limit_until: float = 0.0
         self.selected_model_id: str | None = None
         self.last_error: str | None = None
+        self.refresh_api_key(api_key)
+
+    def refresh_api_key(self, api_key: str | None) -> None:
+        """Scope discovery and caches to the active API key fingerprint."""
+        cleaned = (api_key or "").strip()
+        if cleaned == "your_gemini_api_key_here":
+            cleaned = ""
+        new_key = cleaned or None
+        new_fp = compute_key_fingerprint(new_key)
+        if new_fp != self._key_fingerprint:
+            self._api_key = new_key
+            self._key_fingerprint = new_fp
+            self._client = None
+            self._candidate_models = []
+            self._retired_models = set()
+            self._rate_limit_until = 0.0
+            self.selected_model_id = None
+            self.last_error = None
+
+    @property
+    def key_fingerprint(self) -> str:
+        return self._key_fingerprint
 
     @property
     def is_configured(self) -> bool:
         return self._api_key is not None
+
+    @property
+    def candidate_models(self) -> list[str]:
+        return list(self._candidate_models)
+
+    @property
+    def recommended_concurrency(self) -> int:
+        """Tier-adaptive concurrency: steps down to 1 on recent 429; 4 on higher-tier models."""
+        if time.monotonic() < self._rate_limit_until:
+            return 1
+        model_lower = (self.selected_model_id or "").lower()
+        if "gemini-4" in model_lower or "pro" in model_lower or "3.8-flash" in model_lower:
+            return 4
+        return 2
 
     def _get_client(self) -> genai.Client:
         if not self._api_key:
@@ -134,13 +212,17 @@ class GeminiProvider:
         return self._client
 
     def discover_models(self) -> list[str]:
-        """Discover up to 6 supported Flash-Lite/Flash models via client.models.list()."""
+        """Discover up to 6 supported Gemini models via client.models.list()."""
         if self._candidate_models:
             return list(self._candidate_models)
         client = self._get_client()
         try:
             models = list(client.models.list())
-            ordered = select_flash_models_from_list(models, max_candidates=6)
+            ordered = select_flash_models_from_list(
+                models,
+                max_candidates=6,
+                model_override=self._model_override,
+            )
             self._candidate_models = ordered
             self.selected_model_id = ordered[0]
             self.last_error = None
@@ -151,12 +233,13 @@ class GeminiProvider:
         except Exception as exc:
             msg = f"Gemini model discovery failed: {exc}"
             self.last_error = msg
-            if "429" in str(exc) or "quota" in str(exc).lower() or "resource_exhausted" in str(exc).lower():
+            if self._is_429_quota(exc):
+                self._rate_limit_until = time.monotonic() + self._cooldown_seconds
                 raise LLMQuotaError(msg) from exc
             raise LLMUnavailableError(msg) from exc
 
     def discover_model(self) -> str:
-        """Discover and return the primary supported Flash model."""
+        """Discover and return the primary supported model."""
         if self.selected_model_id:
             return self.selected_model_id
         return self.discover_models()[0]
@@ -185,7 +268,7 @@ class GeminiProvider:
         user_prompt: str,
         response_schema: type[T],
     ) -> T:
-        """Call client.aio.models.generate_content with 404/429/503 fallback across discovered models."""
+        """Call client.aio.models.generate_content with 404/429/503/Timeout fallback."""
         candidates = [
             m for m in self.discover_models() if m not in self._retired_models
         ]
@@ -245,6 +328,7 @@ class GeminiProvider:
                         break
                     if self._is_429_quota(exc):
                         saw_quota = True
+                        self._rate_limit_until = time.monotonic() + self._cooldown_seconds
                         break
                     if isinstance(exc, asyncio.TimeoutError):
                         break
@@ -255,7 +339,7 @@ class GeminiProvider:
                         break
                     raise LLMUnavailableError(msg) from exc
 
-        err_msg = f"All discovered Gemini Flash models failed ({ordered_models}): {last_exc}"
+        err_msg = f"All discovered Gemini models failed ({ordered_models}): {last_exc}"
         if saw_quota:
             raise LLMQuotaError(err_msg)
         raise LLMUnavailableError(err_msg)

@@ -3,9 +3,12 @@
 from pathlib import Path
 from fastapi.testclient import TestClient
 
+from backend.app.adapters.llm.gemini_provider import GeminiProvider
 from backend.app.adapters.market.yfinance_adapter import YFinanceMarketDataProvider
+from backend.app.api.analysis import get_debate_orchestrator
 from backend.app.core.cache import MarketDataCache
 from backend.app.main import create_app
+from backend.app.services.agents import DebateCache, DebateOrchestrator
 from backend.app.services.market_service import MarketService, get_market_service
 
 
@@ -26,7 +29,12 @@ def test_status_endpoint(tmp_path: Path) -> None:
         YFinanceMarketDataProvider(),
         MarketDataCache(tmp_path / "empty-cache", ttl_seconds=900),
     )
+    isolated_orchestrator = DebateOrchestrator(
+        GeminiProvider(api_key=None),
+        DebateCache(tmp_path / "empty-debate-cache", ttl_seconds=1800),
+    )
     app.dependency_overrides[get_market_service] = lambda: isolated_service
+    app.dependency_overrides[get_debate_orchestrator] = lambda: isolated_orchestrator
     client = TestClient(app)
     res = client.get("/api/status")
     assert res.status_code == 200
@@ -34,6 +42,10 @@ def test_status_endpoint(tmp_path: Path) -> None:
     assert body["paper_trading_only"] is True
     assert "paper trading only" in body["disclaimer"].lower()
     assert body["last_market_refresh"] is None
+    assert body["key_configured"] is False
+    assert body["key_fingerprint"] == "unconfigured"
+    assert body["concurrency_limit"] >= 1
+    assert isinstance(body["candidate_models"], list)
     assert len(body["providers"]) >= 3
 
 

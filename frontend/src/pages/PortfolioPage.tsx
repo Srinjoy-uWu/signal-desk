@@ -168,6 +168,7 @@ export function PortfolioPage() {
           <button
             type="button"
             className="btn-outline"
+            aria-expanded={showCustomizer}
             onClick={() => setShowCustomizer((prev) => !prev)}
           >
             {showCustomizer

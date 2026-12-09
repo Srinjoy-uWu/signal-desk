@@ -13,6 +13,7 @@ class Settings(BaseSettings):
     app_env: str = "development"
     log_level: str = "INFO"
     gemini_api_key: str | None = None
+    gemini_model_override: str | None = None
     cache_dir: str = str(Path(tempfile.gettempdir()) / "signal-desk-cache")
 
     # Non-negotiable operational & risk defaults

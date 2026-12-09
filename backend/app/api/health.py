@@ -80,6 +80,13 @@ def get_status(
         last_market_refresh=last_refresh,
         cache_age_seconds=cache_age,
         llm_model_id=model_id,
+        active_model=model_id,
+        candidate_models=list(getattr(provider, "candidate_models", [])),
+        concurrency_limit=int(
+            getattr(provider, "recommended_concurrency", orchestrator.max_concurrency)
+        ),
+        key_configured=provider.is_configured,
+        key_fingerprint=str(getattr(provider, "key_fingerprint", "unconfigured")),
         analysis_cache_entries=cache_stats.get("cached_entries", 0),
         audit_stats=get_audit_log().stats(),
         known_limitations=[

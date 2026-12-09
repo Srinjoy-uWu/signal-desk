@@ -260,3 +260,19 @@ def test_portfolio_simulate_endpoint_enforces_custom_limits(tmp_path) -> None:
     fin = next(s for s in body["sector_exposures"] if s["sector"] == "Financials")
     assert fin["weight"] <= 0.35 + 1e-4
     assert sum(h["paper_value_inr"] for h in body["holdings"]) + body["cash_value_inr"] == pytest.approx(250000.0, abs=5.0)
+
+    # Unsupported symbol -> HTTP 400
+    bad_sym = client.post(
+        "/api/portfolio/simulate",
+        json={"symbols": ["INVALID.NS"]},
+    )
+    assert bad_sym.status_code == 400
+
+    # Empty symbols or out-of-range constraint -> HTTP 422
+    bad_empty = client.post("/api/portfolio/simulate", json={"symbols": []})
+    assert bad_empty.status_code == 422
+    bad_limit = client.post(
+        "/api/portfolio/simulate",
+        json={"symbols": ["HDFCBANK.NS"], "max_sector_weight": 0.95},
+    )
+    assert bad_limit.status_code == 422

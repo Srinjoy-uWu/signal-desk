@@ -32,6 +32,11 @@ class StatusResponse(BaseModel):
     last_market_refresh: str | None
     cache_age_seconds: int | None
     llm_model_id: str | None = None
+    active_model: str | None = None
+    candidate_models: list[str] = []
+    concurrency_limit: int = 2
+    key_configured: bool = False
+    key_fingerprint: str = "unconfigured"
     analysis_cache_entries: int = 0
     audit_stats: dict[str, int] = {}
     known_limitations: list[str]

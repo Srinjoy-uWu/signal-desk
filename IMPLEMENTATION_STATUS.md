@@ -1,7 +1,7 @@
 # SIGNAL DESK — Implementation Status
 
-**Last Updated:** 2026-12-10T00:00+05:30  
-**Current Stage:** Stage 4 complete; ready for Stage 5 (Deployment and submission)
+**Last Updated:** 2026-12-10T01:31+05:30
+**Current Stage:** Stages 0–4 + Polish + Stage 5 Prep complete; ready for Render deployment & submission
 
 ## Stage Checklist
 
@@ -58,6 +58,7 @@
     - Live probe: fake allegation + injection + lookalike URL (`rbi.org.in.attacker.example`) stripped injection, stayed `UNVERIFIED`, reused cached Base analysts (`cache_reused: True`), kept `base_prob=37.0` unchanged, and rendered `IF TRUE` Scenario (`34.0`, `-3.0 pp`); hypothetical macro shock applied `-4.0 pp` `judgement overlay, not model-calibrated` (`33.0`) with `port_valid: True`
 
 - [ ] **Stage 5 — Deployment and submission**
-  - [ ] Deploy single-origin service and validate cold start, env secrets, and live Shock Lab flow
-  - [ ] Capture screenshots, record working demo video, finalize `README.md` with data sources & AI-tool disclosure
+  - [x] Added `render.yaml`, `requirements.txt`, and complete handbook-compliant `README.md`
+  - [ ] Deploy single-origin service on Render and validate cold start, env secrets, and live Shock Lab flow
+  - [ ] Capture screenshots, record working demo video, finalize `README.md` links (`[ADD DEPLOYED URL]`, `[ADD DEMO VIDEO LINK]`, `[ADD SCREENSHOTS]`)
   - [ ] Complete Hack2Skill Round 1 and Devfolio Round 2 submissions

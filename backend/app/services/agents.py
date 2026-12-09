@@ -221,20 +221,30 @@ class DebateOrchestrator:
             )
 
         evidence_prompt = _format_evidence_prompt(pack)
-        semaphore = asyncio.Semaphore(self.max_concurrency)
-
-        async def _run_analyst(role: Literal["bull", "bear", "quant"]) -> AnalystArgument:
-            async with semaphore:
-                return await self.provider.generate_structured(
-                    system_instruction=_ANALYST_SYSTEM_PROMPTS[role],
-                    user_prompt=(
-                        f"Analyse {pack.symbol} as the {role.upper()} analyst.\n\n"
-                        f"{evidence_prompt}"
-                    ),
-                    response_schema=AnalystArgument,
-                )
 
         try:
+            if self.provider.selected_model_id is None:
+                self.provider.discover_model()
+            effective_concurrency = min(
+                4,
+                max(
+                    1,
+                    int(getattr(self.provider, "recommended_concurrency", self.max_concurrency)),
+                ),
+            )
+            semaphore = asyncio.Semaphore(effective_concurrency)
+
+            async def _run_analyst(role: Literal["bull", "bear", "quant"]) -> AnalystArgument:
+                async with semaphore:
+                    return await self.provider.generate_structured(
+                        system_instruction=_ANALYST_SYSTEM_PROMPTS[role],
+                        user_prompt=(
+                            f"Analyse {pack.symbol} as the {role.upper()} analyst.\n\n"
+                            f"{evidence_prompt}"
+                        ),
+                        response_schema=AnalystArgument,
+                    )
+
             analysts = list(
                 await asyncio.gather(
                     _run_analyst("bull"),

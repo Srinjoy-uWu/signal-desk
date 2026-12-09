@@ -167,3 +167,13 @@ def test_hypothetical_macro_shock_updates_scenario_overlay_only(tmp_path: Path) 
     assert body["base_case"]["forecast"]["probability_pct"] == overlay["base_probability_pct"]
     assert body["scenario_case"]["portfolio_constraints_valid"] is True
     assert body["scenario_case"]["portfolio_cash_weight"] >= 0.15
+
+
+def test_pdf_upload_endpoint_rejects_malformed_pdf_with_400(tmp_path: Path) -> None:
+    client, _ = _setup_client(tmp_path)
+    res = client.post(
+        "/api/feed/upload-pdf",
+        files={"file": ("broken.pdf", b"not-a-valid-pdf", "application/pdf")},
+    )
+    assert res.status_code == 400
+    assert "malformed" in res.json()["detail"].lower()

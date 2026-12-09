@@ -12,6 +12,7 @@ from pydantic import ValidationError
 from backend.app.adapters.llm.base import LLMQuotaError
 from backend.app.adapters.llm.gemini_provider import (
     GeminiProvider,
+    compute_key_fingerprint,
     select_flash_model_from_list,
     select_flash_models_from_list,
 )
@@ -436,3 +437,78 @@ async def test_gemini_404_retires_model_and_falls_back_to_next_candidate() -> No
         "gemini-3.1-flash-lite",
         "gemini-3.1-flash-lite",
     ]
+
+
+def test_key_fingerprint_scoping_and_no_secret_leak() -> None:
+    secret_a = "AIzaTestSecretKeyAlpha123456"
+    secret_b = "AIzaTestSecretKeyBeta789012"
+    fp_a = compute_key_fingerprint(secret_a)
+    fp_b = compute_key_fingerprint(secret_b)
+    assert fp_a != fp_b
+    assert secret_a not in fp_a
+    assert secret_b not in fp_b
+
+    provider = GeminiProvider(api_key=secret_a)
+    provider._candidate_models = ["gemini-3.5-flash-lite"]
+    provider._retired_models.add("gemini-3.5-flash-lite")
+    provider.selected_model_id = "gemini-3.5-flash-lite"
+
+    # Swapping API key resets discovery and retired models
+    provider.refresh_api_key(secret_b)
+    assert provider.key_fingerprint == fp_b
+    assert provider.candidate_models == []
+    assert provider.selected_model_id is None
+
+
+@pytest.mark.anyio
+async def test_higher_tier_ranking_override_timeout_and_429_concurrency_stepdown() -> None:
+    fake_models = [
+        SimpleNamespace(name="models/gemini-4-hydrogen", supported_actions=["generateContent"]),
+        SimpleNamespace(name="models/gemini-4-neon", supported_actions=["generateContent"]),
+        SimpleNamespace(name="models/gemini-3.5-flash-lite", supported_actions=["generateContent"]),
+        SimpleNamespace(name="models/gemini-3.1-pro-preview", supported_actions=["generateContent"]),
+    ]
+    ranked = select_flash_models_from_list(fake_models)
+    assert ranked[0] == "gemini-4-hydrogen"
+    assert ranked[1] == "gemini-4-neon"
+    assert "gemini-3.5-flash-lite" in ranked
+
+    # Override pins model first while keeping fallback chain
+    overridden = select_flash_models_from_list(fake_models, model_override="gemini-3.1-pro-preview")
+    assert overridden[0] == "gemini-3.1-pro-preview"
+
+    calls: list[str] = []
+
+    async def _fake_gen(*, model: str, contents: str, config):
+        calls.append(model)
+        if model == "gemini-4-hydrogen":
+            raise asyncio.TimeoutError("Request timed out")
+        if model == "gemini-4-neon":
+            raise RuntimeError("429 RESOURCE_EXHAUSTED: rate limit")
+        payload = AnalystArgument(
+            role="bull",
+            stance_summary="Recovered on flash-lite",
+            claims=[],
+            key_risks=[],
+            assumptions=[],
+        ).model_dump_json()
+        return SimpleNamespace(text=payload)
+
+    provider = GeminiProvider(api_key="dummy-key-tier-test")
+    provider._client = SimpleNamespace(
+        models=SimpleNamespace(list=lambda: fake_models),
+        aio=SimpleNamespace(models=SimpleNamespace(generate_content=_fake_gen)),
+    )
+    provider.discover_models()
+    assert provider.recommended_concurrency == 4
+
+    res = await provider.generate_structured(
+        system_instruction="test",
+        user_prompt="test",
+        response_schema=AnalystArgument,
+    )
+    assert res.stance_summary == "Recovered on flash-lite"
+    assert provider.selected_model_id == "gemini-3.5-flash-lite"
+    # 429 cooldown steps concurrency down to 1
+    assert provider.recommended_concurrency == 1
+    assert calls == ["gemini-4-hydrogen", "gemini-4-neon", "gemini-3.5-flash-lite"]

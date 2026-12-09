@@ -255,6 +255,7 @@ export function CompanyPage({
                   <button
                     type="button"
                     className="chip-btn"
+                    aria-expanded={showTechDetails}
                     onClick={() => setShowTechDetails((prev) => !prev)}
                   >
                     {showTechDetails ? "Technical Details ▴" : "Technical Details ▾"}
@@ -349,6 +350,7 @@ export function CompanyPage({
                           <button
                             type="button"
                             className="chip-btn"
+                            aria-expanded={showJudgeClaims}
                             onClick={() => setShowJudgeClaims((prev) => !prev)}
                           >
                             {showJudgeClaims
