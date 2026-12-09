@@ -180,7 +180,9 @@ export function CompanyPage({
       {loading && !analysis ? (
         <div className="card">
           <div className="muted" style={{ marginBottom: "0.75rem", fontWeight: 600 }}>
-            Fetching EOD market data &amp; running Bull, Bear, Quant analysts + Judge for {selectedSymbol}...
+            {refreshing
+              ? `Refreshing EOD market data & re-running Bull, Bear, Quant + Judge for ${selectedSymbol} (typically 15–25s)...`
+              : `Loading analysis for ${selectedSymbol}...`}
           </div>
           <div className="skeleton-box" style={{ height: "18px", width: "45%", marginBottom: "0.6rem" }} />
           <div className="skeleton-box" style={{ height: "64px", width: "100%", marginBottom: "0.6rem" }} />

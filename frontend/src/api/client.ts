@@ -9,12 +9,40 @@ import type {
   StatusResponse,
 } from "../types/api";
 
-async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, init);
-  if (!res.ok) {
-    throw new Error(`HTTP ${res.status} from ${url}`);
+async function fetchJson<T>(
+  url: string,
+  init?: RequestInit,
+  timeoutMs = 45000
+): Promise<T> {
+  const timeoutController = new AbortController();
+  let timedOut = false;
+  const timer = window.setTimeout(() => {
+    timedOut = true;
+    timeoutController.abort();
+  }, timeoutMs);
+
+  const callerSignal = init?.signal;
+  const onCallerAbort = () => timeoutController.abort();
+  if (callerSignal) {
+    if (callerSignal.aborted) timeoutController.abort();
+    else callerSignal.addEventListener("abort", onCallerAbort, { once: true });
   }
-  return res.json() as Promise<T>;
+
+  try {
+    const res = await fetch(url, { ...init, signal: timeoutController.signal });
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status} from ${url}`);
+    }
+    return (await res.json()) as T;
+  } catch (err: unknown) {
+    if (timedOut) {
+      throw new Error(`Request timed out after ${Math.round(timeoutMs / 1000)}s for ${url}`);
+    }
+    throw err;
+  } finally {
+    window.clearTimeout(timer);
+    callerSignal?.removeEventListener("abort", onCallerAbort);
+  }
 }
 
 export function getHealth(): Promise<HealthResponse> {

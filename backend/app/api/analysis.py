@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from functools import lru_cache
 from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -71,14 +72,16 @@ async def get_company_analysis(
         )
 
     force_market = refresh or refresh_market
-    snapshot = market_service.get_instrument_snapshot(symbol, force_refresh=force_market)
-    bench_snapshot = (
-        market_service.get_instrument_snapshot(
-            market_service.benchmark_symbol, force_refresh=False
-        )
+    symbols = (
+        [symbol, market_service.benchmark_symbol]
         if symbol != market_service.benchmark_symbol
-        else None
+        else [symbol]
     )
+    snaps = await market_service.get_many_snapshots_async(
+        symbols, force_refresh=force_market, max_workers=2
+    )
+    snapshot = snaps[0]
+    bench_snapshot = snaps[1] if len(snaps) > 1 else None
 
     pack = build_evidence_pack(snapshot, bench_snapshot)
     debate = await orchestrator.run_debate(pack, force_refresh=refresh)

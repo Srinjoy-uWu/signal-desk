@@ -163,8 +163,10 @@ class GeminiProvider:
 
     @staticmethod
     def _is_503_unavailable(exc: Exception) -> bool:
+        if isinstance(exc, asyncio.TimeoutError):
+            return True
         text = str(exc).lower()
-        return "503" in text or "unavailable" in text or "high demand" in text
+        return "503" in text or "unavailable" in text or "high demand" in text or "timed out" in text
 
     @staticmethod
     def _is_429_quota(exc: Exception) -> bool:
@@ -202,15 +204,18 @@ class GeminiProvider:
         for model_id in ordered_models:
             for attempt in range(2):
                 try:
-                    response = await client.aio.models.generate_content(
-                        model=model_id,
-                        contents=user_prompt,
-                        config=types.GenerateContentConfig(
-                            system_instruction=system_instruction,
-                            response_mime_type="application/json",
-                            response_schema=cleaned_schema,
-                            temperature=0.2,
+                    response = await asyncio.wait_for(
+                        client.aio.models.generate_content(
+                            model=model_id,
+                            contents=user_prompt,
+                            config=types.GenerateContentConfig(
+                                system_instruction=system_instruction,
+                                response_mime_type="application/json",
+                                response_schema=cleaned_schema,
+                                temperature=0.2,
+                            ),
                         ),
+                        timeout=20.0,
                     )
                     raw_text = getattr(response, "text", None)
                     if not raw_text:
