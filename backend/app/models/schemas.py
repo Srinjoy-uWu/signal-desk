@@ -1,0 +1,34 @@
+"""Typed API response schemas for Stage 0."""
+
+from pydantic import BaseModel
+
+
+class HealthResponse(BaseModel):
+    """Health check response."""
+
+    status: str
+    service: str
+    version: str
+    timestamp: str
+
+
+class ProviderStatus(BaseModel):
+    """Status of an external or internal provider."""
+
+    name: str
+    status: str
+    detail: str
+
+
+class StatusResponse(BaseModel):
+    """System status response."""
+
+    service: str
+    version: str
+    environment: str
+    paper_trading_only: bool
+    disclaimer: str
+    providers: list[ProviderStatus]
+    last_market_refresh: str | None
+    cache_age_seconds: int | None
+    known_limitations: list[str]

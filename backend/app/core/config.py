@@ -1,0 +1,38 @@
+"""Central configuration for SIGNAL DESK."""
+
+from pathlib import Path
+import tempfile
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    """Application settings loaded from environment variables or optional .env file."""
+
+    app_name: str = "SIGNAL DESK"
+    app_version: str = "0.1.0"
+    app_env: str = "development"
+    log_level: str = "INFO"
+    gemini_api_key: str | None = None
+    cache_dir: str = str(Path(tempfile.gettempdir()) / "signal-desk-cache")
+
+    # Non-negotiable operational & risk defaults
+    llm_max_concurrency: int = 2
+    paper_trading_only: bool = True
+    allowed_url_hosts: tuple[str, ...] = ("rbi.org.in", "nseindia.com")
+
+    # Market data defaults (Stage 1)
+    market_cache_ttl_seconds: int = 900
+    market_history_period: str = "2y"
+    benchmark_symbol: str = "^NSEI"
+    initial_instruments: tuple[str, ...] = ("HDFCBANK.NS", "^NSEI")
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+
+def get_settings() -> Settings:
+    """Return a Settings instance."""
+    return Settings()
