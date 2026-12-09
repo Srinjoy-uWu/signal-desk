@@ -193,11 +193,14 @@ class DebateOrchestrator:
         self.cache = cache
         self.max_concurrency = max_concurrency
 
-    async def run_debate(self, pack: EvidencePack) -> DebateResult:
+    async def run_debate(
+        self, pack: EvidencePack, *, force_refresh: bool = False
+    ) -> DebateResult:
         """Return cached or freshly generated DebateResult for the EvidencePack."""
-        cached = self.cache.get(pack.symbol, pack.evidence_hash)
-        if cached is not None:
-            return cached.model_copy(update={"cache_status": "hit"})
+        if not force_refresh:
+            cached = self.cache.get(pack.symbol, pack.evidence_hash)
+            if cached is not None:
+                return cached.model_copy(update={"cache_status": "hit"})
 
         if not pack.sentences:
             return DebateResult(

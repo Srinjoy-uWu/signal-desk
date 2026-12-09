@@ -149,6 +149,7 @@ strong {
   border-radius: 10px;
   padding: 1.05rem 1.2rem;
   box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+  min-width: 0;
 }
 
 .card h2 {
@@ -215,9 +216,16 @@ strong {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
-  gap: 1rem;
+  flex-wrap: wrap;
+  gap: 0.35rem 1rem;
   padding-bottom: 0.55rem;
   border-bottom: 1px solid var(--border);
+  min-width: 0;
+}
+
+.status-item > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .status-item:last-child {

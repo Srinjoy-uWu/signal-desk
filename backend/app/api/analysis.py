@@ -58,6 +58,7 @@ def get_debate_orchestrator() -> DebateOrchestrator:
 @router.get("/company/{symbol}/analysis", response_model=CompanyAnalysisResponse)
 async def get_company_analysis(
     symbol: str,
+    refresh: bool = Query(default=False),
     refresh_market: bool = Query(default=False),
     market_service: MarketService = Depends(get_market_service),
     orchestrator: DebateOrchestrator = Depends(get_debate_orchestrator),
@@ -69,7 +70,8 @@ async def get_company_analysis(
             detail=f"Symbol '{symbol}' is not in the universe: {list(INSTRUMENT_NAMES)}",
         )
 
-    snapshot = market_service.get_instrument_snapshot(symbol, force_refresh=refresh_market)
+    force_market = refresh or refresh_market
+    snapshot = market_service.get_instrument_snapshot(symbol, force_refresh=force_market)
     bench_snapshot = (
         market_service.get_instrument_snapshot(
             market_service.benchmark_symbol, force_refresh=False
@@ -79,7 +81,7 @@ async def get_company_analysis(
     )
 
     pack = build_evidence_pack(snapshot, bench_snapshot)
-    debate = await orchestrator.run_debate(pack)
+    debate = await orchestrator.run_debate(pack, force_refresh=refresh)
     forecast = snapshot.forecast or compute_forecast(
         snapshot.bars,
         bench_snapshot.bars if bench_snapshot else None,

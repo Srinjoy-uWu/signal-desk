@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getCompanyAnalysis } from "../api/client";
 import { CitationTrace } from "../components/CitationTrace";
 import { TrustBadge } from "../components/TrustBadge";
@@ -69,25 +69,47 @@ export function CompanyPage({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const abortRef = useRef<AbortController | null>(null);
+  const requestIdRef = useRef(0);
 
-  const loadAnalysis = async (sym: string, force = false) => {
+  const loadAnalysis = useCallback(async (sym: string, force = false) => {
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+    const reqId = ++requestIdRef.current;
+
+    setLoading(true);
+    setRefreshing(force);
+    setError(null);
+    setAnalysis(null);
+
     try {
-      if (force) setRefreshing(true);
-      else setLoading(true);
-      const data = await getCompanyAnalysis(sym, force);
+      const data = await getCompanyAnalysis(sym, {
+        refresh: force,
+        signal: controller.signal,
+      });
+      if (reqId !== requestIdRef.current) return;
       setAnalysis(data);
-      setError(null);
     } catch (err: unknown) {
+      if (err instanceof DOMException && err.name === "AbortError") {
+        return;
+      }
+      if (reqId !== requestIdRef.current) return;
       setError(err instanceof Error ? err.message : "Failed to load analysis");
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (reqId === requestIdRef.current) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
-  };
+  }, []);
 
   useEffect(() => {
     void loadAnalysis(selectedSymbol, false);
-  }, [selectedSymbol]);
+    return () => {
+      abortRef.current?.abort();
+    };
+  }, [selectedSymbol, loadAnalysis]);
 
   const evidenceMap = useMemo(() => {
     const map: Record<string, EvidenceSentence> = {};
@@ -142,7 +164,7 @@ export function CompanyPage({
             type="button"
             className="nav-btn"
             onClick={() => void loadAnalysis(selectedSymbol, true)}
-            disabled={refreshing}
+            disabled={loading || refreshing}
           >
             {refreshing ? "Refreshing..." : "Refresh"}
           </button>

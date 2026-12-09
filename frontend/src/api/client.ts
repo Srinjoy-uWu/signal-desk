@@ -50,11 +50,12 @@ export function refreshMarketData(): Promise<MarketOverviewResponse> {
 
 export function getCompanyAnalysis(
   symbol: string,
-  refreshMarket = false
+  options?: { refresh?: boolean; signal?: AbortSignal }
 ): Promise<CompanyAnalysisResponse> {
-  const qs = refreshMarket ? "?refresh_market=true" : "";
+  const qs = options?.refresh ? "?refresh=true" : "";
   return fetchJson<CompanyAnalysisResponse>(
-    `/api/company/${encodeURIComponent(symbol)}/analysis${qs}`
+    `/api/company/${encodeURIComponent(symbol)}/analysis${qs}`,
+    { signal: options?.signal }
   );
 }
 

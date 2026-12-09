@@ -277,6 +277,16 @@ def test_analysis_api_endpoint_with_mock_services(tmp_path: Path) -> None:
     assert body["forecast"]["status"] == "unavailable"
     assert body["citations"]["supported_claim_count"] == 4
 
+    # Normal second call hits cache
+    res_hit = client.get("/api/company/HDFCBANK.NS/analysis")
+    assert res_hit.status_code == 200
+    assert res_hit.json()["cache_status"] == "hit"
+
+    # ?refresh=true bypasses debate cache
+    res_ref = client.get("/api/company/HDFCBANK.NS/analysis?refresh=true")
+    assert res_ref.status_code == 200
+    assert res_ref.json()["cache_status"] == "miss"
+
 
 @pytest.mark.anyio
 async def test_gemini_503_retries_and_falls_back_to_next_discovered_model(monkeypatch) -> None:
