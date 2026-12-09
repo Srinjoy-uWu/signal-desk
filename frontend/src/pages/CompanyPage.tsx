@@ -65,6 +65,7 @@ export function CompanyPage({
 }: CompanyPageProps) {
   const [analysis, setAnalysis] = useState<CompanyAnalysisResponse | null>(null);
   const [tab, setTab] = useState<TabKey>("debate");
+  const [showHindiJudge, setShowHindiJudge] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -156,7 +157,12 @@ export function CompanyPage({
 
       {loading && !analysis ? (
         <div className="card">
-          <div className="empty-state">Loading company analysis for {selectedSymbol}...</div>
+          <div className="muted" style={{ marginBottom: "0.75rem", fontWeight: 600 }}>
+            Fetching EOD market data &amp; running Bull, Bear, Quant analysts + Judge for {selectedSymbol}...
+          </div>
+          <div className="skeleton-box" style={{ height: "18px", width: "45%", marginBottom: "0.6rem" }} />
+          <div className="skeleton-box" style={{ height: "64px", width: "100%", marginBottom: "0.6rem" }} />
+          <div className="skeleton-box" style={{ height: "42px", width: "80%" }} />
         </div>
       ) : (
         analysis &&
@@ -273,22 +279,29 @@ export function CompanyPage({
                   </div>
                 ) : (
                   <>
-                    <div className="card" style={{ marginBottom: "1rem" }}>
-                      <h2>Judge Synthesis ({analysis.model_used})</h2>
+                    <div className="card judge-card" style={{ marginBottom: "1rem" }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.5rem", marginBottom: "0.5rem" }}>
+                        <h2 style={{ margin: 0 }}>Judge Synthesis ({analysis.model_used})</h2>
+                        <button
+                          type="button"
+                          className="nav-btn active"
+                          onClick={() => setShowHindiJudge((prev) => !prev)}
+                        >
+                          {showHindiJudge ? "Show Plain English" : "सरल हिंदी में देखें (Hindi)"}
+                        </button>
+                      </div>
                       <p>{analysis.debate.judge.balanced_thesis}</p>
-                      <div className="grid" style={{ marginTop: "0.75rem" }}>
-                        <div className="empty-state">
-                          <strong>Plain-Language Summary (English)</strong>
-                          <p style={{ margin: "0.35rem 0 0 0", color: "var(--text)" }}>
-                            {analysis.debate.judge.plain_language_summary}
-                          </p>
-                        </div>
-                        <div className="empty-state">
-                          <strong>सरल हिंदी व्याख्या (Hindi)</strong>
-                          <p style={{ margin: "0.35rem 0 0 0", color: "var(--text)" }}>
-                            {analysis.debate.judge.hindi_explanation}
-                          </p>
-                        </div>
+                      <div className="empty-state" style={{ marginTop: "0.75rem", background: "#ffffff" }}>
+                        <strong>
+                          {showHindiJudge
+                            ? "सरल हिंदी व्याख्या (First-Time Investor Guide)"
+                            : "Plain-Language Summary (First-Time Investor Guide)"}
+                        </strong>
+                        <p style={{ margin: "0.35rem 0 0 0", color: "var(--text)" }}>
+                          {showHindiJudge
+                            ? analysis.debate.judge.hindi_explanation
+                            : analysis.debate.judge.plain_language_summary}
+                        </p>
                       </div>
                       {analysis.debate.judge.claims.length > 0 && (
                         <div style={{ marginTop: "0.75rem" }}>
@@ -313,7 +326,7 @@ export function CompanyPage({
 
                     <div className="grid">
                       {analysis.debate.analysts.map((a) => (
-                        <div key={a.role} className="card">
+                        <div key={a.role} className={`card analyst-card ${a.role}`}>
                           <h2 style={{ textTransform: "uppercase" }}>{a.role} Analyst</h2>
                           <p className="muted">{a.stance_summary}</p>
                           <strong>Claims</strong>
@@ -427,6 +440,23 @@ export function CompanyPage({
                   <p className="muted" style={{ marginTop: "0.4rem" }}>
                     {analysis.forecast.target_definition}
                   </p>
+                  {analysis.forecast.probability_pct !== null && (
+                    <div style={{ margin: "0.75rem 0" }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.82rem", marginBottom: "0.25rem" }}>
+                        <span>0%</span>
+                        <strong>{analysis.forecast.probability_pct.toFixed(1)}% (50% baseline)</strong>
+                        <span>100%</span>
+                      </div>
+                      <div className="meter-track">
+                        <div
+                          className={`meter-fill ${
+                            analysis.forecast.probability_pct >= 50 ? "emerald" : "amber"
+                          }`}
+                          style={{ width: `${Math.min(100, Math.max(0, analysis.forecast.probability_pct))}%` }}
+                        />
+                      </div>
+                    </div>
+                  )}
                   <ul className="status-list">
                     <li className="status-item">
                       <span>Forecast Status</span>

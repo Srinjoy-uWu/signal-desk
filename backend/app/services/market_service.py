@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import datetime, timezone
 from functools import lru_cache
+import logging
 from pydantic import BaseModel, Field
+
+logger = logging.getLogger(__name__)
 
 from backend.app.adapters.market.base import (
     MarketBar,
@@ -109,19 +113,10 @@ class MarketService:
                 error=str(exc),
             )
 
-    def get_instrument_snapshot(
-        self, symbol: str, *, force_refresh: bool = False
+    def _build_snapshot(
+        self, series: MarketSeries, bench_bars: list[MarketBar] | None
     ) -> InstrumentSnapshot:
-        """Return full provenance, Python quant metrics, and bars for one symbol."""
-        series = self.get_series(symbol, force_refresh=force_refresh)
-        bench_bars: list[MarketBar] | None = None
-        if symbol != self.benchmark_symbol and series.bars:
-            bench_series = self.get_series(
-                self.benchmark_symbol, force_refresh=force_refresh
-            )
-            if bench_series.bars:
-                bench_bars = bench_series.bars
-
+        """Build InstrumentSnapshot with Python quant metrics and 20-session forecast."""
         metrics = compute_quant_metrics(
             series.bars,
             symbol=series.symbol,
@@ -154,6 +149,45 @@ class MarketService:
             bars=series.bars,
         )
 
+    def get_instrument_snapshot(
+        self, symbol: str, *, force_refresh: bool = False
+    ) -> InstrumentSnapshot:
+        """Return full provenance, Python quant metrics, and bars for one symbol."""
+        series = self.get_series(symbol, force_refresh=force_refresh)
+        bench_bars: list[MarketBar] | None = None
+        if symbol != self.benchmark_symbol and series.bars:
+            bench_series = self.get_series(
+                self.benchmark_symbol, force_refresh=force_refresh
+            )
+            if bench_series.bars:
+                bench_bars = bench_series.bars
+        return self._build_snapshot(series, bench_bars)
+
+    async def get_many_snapshots_async(
+        self,
+        symbols: tuple[str, ...] | list[str],
+        *,
+        force_refresh: bool = False,
+        max_workers: int = 4,
+    ) -> list[InstrumentSnapshot]:
+        """Fetch multiple instruments concurrently (bounded by max_workers)."""
+        bench_series = await asyncio.to_thread(
+            self.get_series, self.benchmark_symbol, force_refresh=force_refresh
+        )
+        bench_bars = bench_series.bars if bench_series.bars else None
+        semaphore = asyncio.Semaphore(max_workers)
+
+        async def _fetch_one(sym: str) -> InstrumentSnapshot:
+            if sym == self.benchmark_symbol:
+                return self._build_snapshot(bench_series, None)
+            async with semaphore:
+                series = await asyncio.to_thread(
+                    self.get_series, sym, force_refresh=force_refresh
+                )
+            return self._build_snapshot(series, bench_bars if series.bars else None)
+
+        return list(await asyncio.gather(*(_fetch_one(s) for s in symbols)))
+
     def get_overview(self, *, force_refresh: bool = False) -> MarketOverviewResponse:
         """Return overview snapshots for all configured initial instruments."""
         bench_series = self.get_series(
@@ -167,40 +201,7 @@ class MarketService:
             else:
                 series = self.get_series(sym, force_refresh=force_refresh)
                 bench_bars = bench_series.bars if bench_series.bars else None
-
-            metrics = compute_quant_metrics(
-                series.bars,
-                symbol=series.symbol,
-                benchmark_bars=bench_bars,
-                benchmark_symbol=self.benchmark_symbol,
-            )
-            forecast = compute_forecast(
-                series.bars,
-                bench_bars,
-                symbol=series.symbol,
-                benchmark_symbol=self.benchmark_symbol,
-            )
-            snapshots.append(
-                InstrumentSnapshot(
-                    provider=series.provider,
-                    symbol=series.symbol,
-                    name=series.name,
-                    currency=series.currency,
-                    interval=series.interval,
-                    is_eod=series.is_eod,
-                    retrieved_at_utc=series.retrieved_at_utc,
-                    observed_market_date=series.observed_market_date,
-                    cache_status=series.cache_status,
-                    freshness_status=series.freshness_status,
-                    cache_timestamp_utc=series.cache_timestamp_utc,
-                    is_fixture=series.is_fixture,
-                    fixture_label=series.fixture_label,
-                    error=series.error,
-                    metrics=metrics,
-                    forecast=forecast,
-                    bars=series.bars,
-                )
-            )
+            snapshots.append(self._build_snapshot(series, bench_bars))
         return MarketOverviewResponse(
             benchmark_symbol=self.benchmark_symbol,
             instruments=snapshots,

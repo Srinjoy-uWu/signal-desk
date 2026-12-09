@@ -487,10 +487,9 @@ class ShockLabService:
             min_cash_weight=settings.min_cash_weight,
             max_stress_loss_pct=settings.max_stress_loss_pct,
         )
-        watchlist_snaps = [
-            market_service.get_instrument_snapshot(sym, force_refresh=False)
-            for sym in settings.portfolio_watchlist
-        ]
+        watchlist_snaps = await market_service.get_many_snapshots_async(
+            settings.portfolio_watchlist, force_refresh=False, max_workers=4
+        )
         portfolio: PaperPortfolioResponse = build_paper_portfolio(
             watchlist_snaps, constraints=constraints
         )

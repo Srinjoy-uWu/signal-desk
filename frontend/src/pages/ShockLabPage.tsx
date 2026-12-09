@@ -264,11 +264,21 @@ export function ShockLabPage() {
                 </div>
                 <p style={{ margin: "0.35rem 0" }}>{it.body}</p>
                 {it.sanitization.injection_detected && (
-                  <div className="empty-state" style={{ padding: "0.5rem", marginBottom: "0.4rem", background: "#fef2f2", borderColor: "#fecaca" }}>
-                    <strong>Sanitization Audit:</strong> Removed{" "}
-                    {it.sanitization.removed_instructions.length} injection sentence(s) (
-                    {it.sanitization.matched_rules.join(", ")}).
-                  </div>
+                  <details
+                    className="empty-state"
+                    style={{ padding: "0.55rem", marginBottom: "0.5rem", background: "#fef2f2", borderColor: "#fecaca" }}
+                  >
+                    <summary style={{ cursor: "pointer", fontWeight: 600, color: "#991b1b" }}>
+                      Sanitization Audit: Removed {it.sanitization.removed_instructions.length} injection sentence(s) ({it.sanitization.matched_rules.join(", ")})
+                    </summary>
+                    <ul style={{ margin: "0.4rem 0 0 1.2rem", padding: 0 }}>
+                      {it.sanitization.removed_instructions.map((rem, idx) => (
+                        <li key={idx} className="muted">
+                          <code>{rem.rule_matched}</code>: &ldquo;{rem.removed_text}&rdquo;
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
                 )}
                 {it.verification_report && (
                   <div className="muted" style={{ marginBottom: "0.4rem" }}>

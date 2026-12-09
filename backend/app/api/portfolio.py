@@ -16,7 +16,7 @@ router = APIRouter(prefix="/api", tags=["portfolio"])
 
 
 @router.get("/portfolio", response_model=PaperPortfolioResponse)
-def get_paper_portfolio(
+async def get_paper_portfolio(
     refresh: bool = Query(default=False),
     market_service: MarketService = Depends(get_market_service),
 ) -> PaperPortfolioResponse:
@@ -28,8 +28,9 @@ def get_paper_portfolio(
         min_cash_weight=settings.min_cash_weight,
         max_stress_loss_pct=settings.max_stress_loss_pct,
     )
-    snapshots = [
-        market_service.get_instrument_snapshot(sym, force_refresh=refresh)
-        for sym in settings.portfolio_watchlist
-    ]
+    snapshots = await market_service.get_many_snapshots_async(
+        settings.portfolio_watchlist,
+        force_refresh=refresh,
+        max_workers=4,
+    )
     return build_paper_portfolio(snapshots, constraints=constraints)

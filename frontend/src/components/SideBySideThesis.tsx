@@ -40,10 +40,10 @@ export function SideBySideThesis({ rerun }: SideBySideThesisProps) {
         </button>
       </div>
 
-      <div className="grid">
-        <div className="empty-state" style={{ background: "#f8fafc" }}>
+      <div className="two-col-split">
+        <div className="empty-state" style={{ background: "#f8fafc", borderStyle: "solid", borderColor: "#cbd5e1" }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem" }}>
-            <strong style={{ color: "var(--text)" }}>Base Case (Unchanged)</strong>
+            <strong style={{ color: "var(--text)" }}>Base Case (Locked / Unchanged)</strong>
             <TrustBadge label="VERIFIED_MARKET_DATA" />
           </div>
           <p style={{ margin: "0.4rem 0", color: "var(--text)", fontWeight: 600 }}>

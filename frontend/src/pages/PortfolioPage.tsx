@@ -65,7 +65,12 @@ export function PortfolioPage() {
 
       {loading && !portfolio ? (
         <div className="card">
-          <div className="empty-state">Computing deterministic paper portfolio...</div>
+          <div className="muted" style={{ marginBottom: "0.75rem", fontWeight: 600 }}>
+            Fetching 8-stock NSE watchlist &amp; running deterministic Python risk controls...
+          </div>
+          <div className="skeleton-box" style={{ height: "18px", width: "40%", marginBottom: "0.6rem" }} />
+          <div className="skeleton-box" style={{ height: "80px", width: "100%", marginBottom: "0.6rem" }} />
+          <div className="skeleton-box" style={{ height: "48px", width: "70%" }} />
         </div>
       ) : (
         portfolio && (
@@ -101,26 +106,33 @@ export function PortfolioPage() {
               </div>
 
               <div className="card">
-                <h2>Sector Exposures (Financials Bucketed)</h2>
+                <h2>Financials Sector Exposure Meter</h2>
                 {portfolio.sector_exposures.length === 0 ? (
                   <div className="empty-state">100% CASH (no equity positions).</div>
                 ) : (
                   <ul className="status-list">
-                    {portfolio.sector_exposures.map((s) => (
-                      <li key={s.sector} className="status-item">
-                        <div>
-                          <strong>{s.sector}</strong>
-                          <div className="muted">{s.symbols.join(", ")}</div>
-                        </div>
-                        <div style={{ textAlign: "right" }}>
-                          <strong>{(s.weight * 100).toFixed(2)}%</strong>
-                          <div className="muted">
-                            limit {(s.limit * 100).toFixed(0)}% (
-                            {s.within_limit ? "ok" : "breach"})
+                    {portfolio.sector_exposures.map((s) => {
+                      const pctOfCap = Math.min(100, (s.weight / s.limit) * 100);
+                      return (
+                        <li key={s.sector} className="status-item" style={{ display: "block" }}>
+                          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: "0.25rem" }}>
+                            <div>
+                              <strong>{s.sector}</strong>{" "}
+                              <span className="muted">({s.symbols.join(", ")})</span>
+                            </div>
+                            <strong>
+                              {(s.weight * 100).toFixed(2)}% / {(s.limit * 100).toFixed(0)}% cap
+                            </strong>
                           </div>
-                        </div>
-                      </li>
-                    ))}
+                          <div className="meter-track">
+                            <div
+                              className={`meter-fill ${s.within_limit ? "emerald" : "amber"}`}
+                              style={{ width: `${pctOfCap}%` }}
+                            />
+                          </div>
+                        </li>
+                      );
+                    })}
                   </ul>
                 )}
               </div>
@@ -147,8 +159,16 @@ export function PortfolioPage() {
                           <strong>{h.symbol}</strong>
                         </td>
                         <td style={{ padding: "0.4rem" }}>{h.sector}</td>
-                        <td style={{ padding: "0.4rem" }}>
-                          <strong>{(h.weight * 100).toFixed(2)}%</strong>
+                        <td style={{ padding: "0.4rem", minWidth: "130px" }}>
+                          <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+                            <strong>{(h.weight * 100).toFixed(2)}%</strong>
+                            <div className="meter-track" style={{ height: "6px", flex: 1 }}>
+                              <div
+                                className="meter-fill"
+                                style={{ width: `${Math.min(100, h.weight * 400)}%` }}
+                              />
+                            </div>
+                          </div>
                         </td>
                         <td style={{ padding: "0.4rem" }}>
                           {h.annualised_volatility_pct?.toFixed(2) ?? "-"}%
@@ -202,7 +222,7 @@ export function PortfolioPage() {
                 </ul>
               </div>
 
-              <div className="card">
+              <div className="card stress-callout">
                 <h2>Forced Cash-Scaling Audit Log</h2>
                 <ul className="status-list">
                   <li className="status-item">
