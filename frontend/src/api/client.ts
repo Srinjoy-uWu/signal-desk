@@ -1,4 +1,5 @@
 import type {
+  CompanyAnalysisResponse,
   HealthResponse,
   InstrumentSnapshot,
   MarketOverviewResponse,
@@ -42,4 +43,14 @@ export function refreshMarketData(): Promise<MarketOverviewResponse> {
   return fetchJson<MarketOverviewResponse>("/api/market/refresh", {
     method: "POST",
   });
+}
+
+export function getCompanyAnalysis(
+  symbol: string,
+  refreshMarket = false
+): Promise<CompanyAnalysisResponse> {
+  const qs = refreshMarket ? "?refresh_market=true" : "";
+  return fetchJson<CompanyAnalysisResponse>(
+    `/api/company/${encodeURIComponent(symbol)}/analysis${qs}`
+  );
 }

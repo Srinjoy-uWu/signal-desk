@@ -20,6 +20,8 @@ export interface StatusResponse {
   providers: ProviderStatus[];
   last_market_refresh: string | null;
   cache_age_seconds: number | null;
+  llm_model_id: string | null;
+  analysis_cache_entries: number;
   known_limitations: string[];
 }
 
@@ -72,4 +74,107 @@ export interface MarketOverviewResponse {
   benchmark_symbol: string;
   instruments: InstrumentSnapshot[];
   generated_at_utc: string;
+}
+
+export interface EvidenceSentence {
+  evidence_id: string;
+  doc_id: string;
+  sentence_index: number;
+  original_text: string;
+  normalized_text: string;
+  title: string;
+  publisher: string;
+  canonical_url: string;
+  retrieved_at_utc: string;
+  observed_published_at: string | null;
+  source_category: string;
+  trust_label: string;
+  page_number: number | null;
+}
+
+export interface EvidencePack {
+  symbol: string;
+  evidence_hash: string;
+  sentences: EvidenceSentence[];
+  unavailable_feeds: string[];
+  created_at_utc: string;
+}
+
+export interface ClaimItem {
+  text: string;
+  evidence_ids: string[];
+  claim_type: "fact" | "analysis";
+}
+
+export interface AnalystArgument {
+  role: "bull" | "bear" | "quant";
+  stance_summary: string;
+  claims: ClaimItem[];
+  key_risks: string[];
+  assumptions: string[];
+}
+
+export interface JudgeSynthesis {
+  balanced_thesis: string;
+  bull_strengths: string[];
+  bear_strengths: string[];
+  quant_takeaways: string[];
+  key_disagreements: string[];
+  risks: string[];
+  missing_evidence: string[];
+  claims: ClaimItem[];
+  plain_language_summary: string;
+  hindi_explanation: string;
+}
+
+export interface ResolvedCitation {
+  claim_text: string;
+  claim_type: "fact" | "analysis";
+  author_role: string;
+  evidence_ids: string[];
+  status: "SUPPORTED" | "UNSUPPORTED";
+  resolved_sources: EvidenceSentence[];
+  unknown_ids: string[];
+  mechanical_warnings: string[];
+  guardrail_label: string;
+}
+
+export interface CitationReport {
+  guardrail_label: string;
+  guardrail_note: string;
+  supported_claim_count: number;
+  unsupported_claim_count: number;
+  numeric_mismatch_count: number;
+  direction_mismatch_count: number;
+  traces: ResolvedCitation[];
+}
+
+export interface DebateResult {
+  status: "available" | "unavailable";
+  reason: string | null;
+  cache_status: "hit" | "miss" | "unavailable";
+  model_used: string | null;
+  generated_at_utc: string | null;
+  evidence_hash: string;
+  analysts: AnalystArgument[];
+  judge: JudgeSynthesis | null;
+  citations: CitationReport;
+}
+
+export interface ForecastPlaceholder {
+  status: string;
+  target: string;
+  note: string;
+}
+
+export interface CompanyAnalysisResponse {
+  symbol: string;
+  name: string;
+  market_snapshot: InstrumentSnapshot;
+  evidence_pack: EvidencePack;
+  debate: DebateResult;
+  citations: CitationReport;
+  cache_status: "hit" | "miss" | "unavailable";
+  model_used: string | null;
+  forecast: ForecastPlaceholder;
 }

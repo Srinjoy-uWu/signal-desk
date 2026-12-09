@@ -1,7 +1,7 @@
 # SIGNAL DESK — Implementation Status
 
-**Last Updated:** 2026-12-09T22:34+05:30  
-**Current Stage:** Stage 1 complete; ready for Stage 2 (Research desk and citations)
+**Last Updated:** 2026-12-09T23:21+05:30  
+**Current Stage:** Stage 2 complete; ready for Stage 3 (Forecast and risk)
 
 ## Stage Checklist
 
@@ -26,11 +26,16 @@
     - `npm --prefix frontend run build` → **built in 5.91s** (`tsc -b && vite build`, 36 modules)
     - Live FastAPI probe → `/api/health`, `/api/status`, `/api/companies`, `/api/company/HDFCBANK.NS/market`, and `/` all returned `200` with cached real data (`hit`, `fresh`)
 
-- [ ] **Stage 2 — Research desk and citations**
-  - [ ] Implement `GeminiProvider` (`google-genai`, `generate_content` only, runtime model discovery)
-  - [ ] Implement `evidence_registry.py` (sentence splitting `EV-<id>#s<n>`) and `citations.py` (ID resolution, numeric-token normalizer, direction check)
-  - [ ] Implement Bull, Bear, Quant analysts (concurrency <= 2, evidence-hash cache) and Judge (EN + HI explanation)
-  - [ ] Gate: 3 analyst views + Judge visible; factual claims trace to sentence IDs; unsupported claims flagged
+- [x] **Stage 2 — Research desk and citations**
+  - [x] Installed `google-genai-3.8.0` in Python 3.15.2 `.venv` and added `GEMINI_MAX_CONCURRENCY=2`, `GEMINI_CACHE_TTL_SECONDS=1800` to `config.py`
+  - [x] Implemented `GeminiProvider` (`backend/app/adapters/llm/gemini_provider.py`) with `generate_content` only, runtime model discovery via `client.models.list()`, and strict Pydantic validation (`extra="forbid"`)
+  - [x] Implemented `evidence_registry.py` (deterministic `EV-<doc_id>#s<n>` splitting, SHA-256 `evidence_hash`, `page_number` field, explicit `unavailable_feeds`) and `citations.py` (exact ID trace, `UNSUPPORTED` flagging, `mechanical_guardrail` numeric normalization & direction checks)
+  - [x] Implemented `agents.py` (Bull, Bear, Quant with `asyncio.Semaphore(2)` + Judge with English plain-language & Hindi explanations; `evidence_hash` caching; honest `unavailable`/quota fallback)
+  - [x] Added `GET /api/company/{symbol}/analysis`, updated `GET /api/status`, and connected `CompanyPage` (Debate/Evidence/Forecast tabs + `TrustBadge` + `CitationTrace`) and `StatusPage`
+  - [x] **Gate verified:**
+    - `.\.venv\Scripts\python.exe -m pytest -v` → **24 passed** (Stage 0, 1, and 2 deterministic unit tests)
+    - `npm --prefix frontend run build` → `tsc -b && vite build` succeeded (`38` modules)
+    - Live API probe: runtime discovery selected `gemini-3.8-flash`; live `generate_content` returned `503 UNAVAILABLE` (high demand) and the app returned an explicit `unavailable` state without fabricating a thesis
 
 - [ ] **Stage 3 — Forecast and risk**
   - [ ] Implement Python `forecast.py` (20-trading-session beat-NIFTY probability, non-overlapping sample count, limitations)

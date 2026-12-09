@@ -1,11 +1,20 @@
-import { useEffect, useState } from "react";
-import { getCompanyMarket } from "../api/client";
-import type { InstrumentSnapshot, MarketBar } from "../types/api";
+import { useEffect, useMemo, useState } from "react";
+import { getCompanyAnalysis } from "../api/client";
+import { CitationTrace } from "../components/CitationTrace";
+import { TrustBadge } from "../components/TrustBadge";
+import type {
+  CompanyAnalysisResponse,
+  EvidenceSentence,
+  MarketBar,
+  ResolvedCitation,
+} from "../types/api";
 
 interface CompanyPageProps {
   selectedSymbol: string;
   onChangeSymbol: (symbol: string) => void;
 }
+
+type TabKey = "debate" | "evidence" | "forecast";
 
 const STAGE1_SYMBOLS = ["HDFCBANK.NS", "^NSEI"];
 
@@ -22,7 +31,7 @@ function MiniCloseChart({ bars }: { bars: MarketBar[] }) {
   const max = Math.max(...closes);
   const span = max - min || 1;
   const width = 560;
-  const height = 120;
+  const height = 110;
   const points = closes
     .map((c, idx) => {
       const x = (idx / (closes.length - 1)) * width;
@@ -34,16 +43,11 @@ function MiniCloseChart({ bars }: { bars: MarketBar[] }) {
   return (
     <svg
       viewBox={`0 0 ${width} ${height}`}
-      style={{ width: "100%", height: "120px", display: "block" }}
+      style={{ width: "100%", height: "110px", display: "block" }}
       role="img"
       aria-label="Historical EOD closing price chart"
     >
-      <polyline
-        fill="none"
-        stroke="#1d4ed8"
-        strokeWidth="2"
-        points={points}
-      />
+      <polyline fill="none" stroke="#1d4ed8" strokeWidth="2" points={points} />
     </svg>
   );
 }
@@ -52,20 +56,21 @@ export function CompanyPage({
   selectedSymbol,
   onChangeSymbol,
 }: CompanyPageProps) {
-  const [snapshot, setSnapshot] = useState<InstrumentSnapshot | null>(null);
+  const [analysis, setAnalysis] = useState<CompanyAnalysisResponse | null>(null);
+  const [tab, setTab] = useState<TabKey>("debate");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
-  const loadSymbol = async (sym: string, force = false) => {
+  const loadAnalysis = async (sym: string, force = false) => {
     try {
       if (force) setRefreshing(true);
       else setLoading(true);
-      const data = await getCompanyMarket(sym, force);
-      setSnapshot(data);
+      const data = await getCompanyAnalysis(sym, force);
+      setAnalysis(data);
       setError(null);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Failed to load instrument");
+      setError(err instanceof Error ? err.message : "Failed to load analysis");
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -73,10 +78,27 @@ export function CompanyPage({
   };
 
   useEffect(() => {
-    void loadSymbol(selectedSymbol, false);
+    void loadAnalysis(selectedSymbol, false);
   }, [selectedSymbol]);
 
-  const recentBars = snapshot ? [...snapshot.bars].slice(-12).reverse() : [];
+  const evidenceMap = useMemo(() => {
+    const map: Record<string, EvidenceSentence> = {};
+    for (const s of analysis?.evidence_pack.sentences ?? []) {
+      map[s.evidence_id] = s;
+    }
+    return map;
+  }, [analysis]);
+
+  const traceByRoleAndText = useMemo(() => {
+    const map = new Map<string, ResolvedCitation>();
+    for (const t of analysis?.citations.traces ?? []) {
+      map.set(`${t.author_role}::${t.claim_text}`, t);
+    }
+    return map;
+  }, [analysis]);
+
+  const snapshot = analysis?.market_snapshot;
+  const recentBars = snapshot ? [...snapshot.bars].slice(-10).reverse() : [];
 
   return (
     <section>
@@ -91,13 +113,13 @@ export function CompanyPage({
         }}
       >
         <div>
-          <h1>Company &amp; Market Evidence</h1>
+          <h1>Company Research Desk</h1>
           <p>
-            Completed daily EOD history, provenance metadata, and deterministic
-            Python quant metrics.
+            Stage 1 EOD provenance + Stage 2 Evidence Registry, Bull/Bear/Quant
+            Debate, and Judge (EN/HI).
           </p>
         </div>
-        <div style={{ display: "flex", gap: "0.5rem", alignItems: "center" }}>
+        <div style={{ display: "flex", gap: "0.5rem", alignItems: "center", flexWrap: "wrap" }}>
           {STAGE1_SYMBOLS.map((sym) => (
             <button
               key={sym}
@@ -111,7 +133,7 @@ export function CompanyPage({
           <button
             type="button"
             className="nav-btn"
-            onClick={() => void loadSymbol(selectedSymbol, true)}
+            onClick={() => void loadAnalysis(selectedSymbol, true)}
             disabled={refreshing}
           >
             {refreshing ? "Refreshing..." : "Refresh"}
@@ -125,11 +147,12 @@ export function CompanyPage({
         </div>
       )}
 
-      {loading && !snapshot ? (
-        <div className="card" style={{ marginBottom: "1rem" }}>
-          <div className="empty-state">Loading market data for {selectedSymbol}...</div>
+      {loading && !analysis ? (
+        <div className="card">
+          <div className="empty-state">Loading company analysis for {selectedSymbol}...</div>
         </div>
       ) : (
+        analysis &&
         snapshot && (
           <>
             <div className="grid" style={{ marginBottom: "1rem" }}>
@@ -137,61 +160,37 @@ export function CompanyPage({
                 <h2>
                   {snapshot.name} ({snapshot.symbol})
                 </h2>
-                <div style={{ display: "flex", gap: "0.4rem", marginBottom: "0.75rem", flexWrap: "wrap" }}>
-                  <span
-                    className={`badge ${
-                      snapshot.freshness_status === "fresh" ? "badge-ok" : ""
-                    }`}
-                  >
-                    {snapshot.freshness_status} ({snapshot.cache_status})
-                  </span>
+                <div style={{ display: "flex", gap: "0.4rem", marginBottom: "0.6rem", flexWrap: "wrap" }}>
+                  <TrustBadge label={snapshot.freshness_status} />
                   <span className="badge">EOD ({snapshot.interval})</span>
                   {snapshot.is_fixture && (
-                    <span className="badge" style={{ background: "#fee2e2", color: "#991b1b" }}>
-                      {snapshot.fixture_label ?? "FIXTURE / NOT LIVE"}
-                    </span>
+                    <TrustBadge label={snapshot.fixture_label ?? "FIXTURE"} />
                   )}
                 </div>
-
-                {snapshot.freshness_status === "unavailable" ||
-                snapshot.metrics.latest_close === null ? (
+                {snapshot.metrics.latest_close === null ? (
                   <div className="empty-state">
-                    Market data unavailable:{" "}
-                    {snapshot.error ?? "No EOD bars available."}
+                    Market data unavailable: {snapshot.error ?? "No EOD bars."}
                   </div>
                 ) : (
                   <ul className="status-list">
                     <li className="status-item">
-                      <span>Latest EOD Close</span>
+                      <span>Latest EOD Close ({snapshot.observed_market_date})</span>
                       <strong>
-                        {snapshot.currency}{" "}
-                        {snapshot.metrics.latest_close.toFixed(2)}
+                        {snapshot.currency} {snapshot.metrics.latest_close.toFixed(2)}
                       </strong>
                     </li>
                     <li className="status-item">
-                      <span>Daily Return</span>
-                      <span>{fmtPct(snapshot.metrics.daily_return_pct)}</span>
-                    </li>
-                    <li className="status-item">
-                      <span>Cumulative Return</span>
+                      <span>Daily / Cumulative Return</span>
                       <span>
+                        {fmtPct(snapshot.metrics.daily_return_pct)} /{" "}
                         {fmtPct(snapshot.metrics.cumulative_return_pct)}
                       </span>
                     </li>
                     <li className="status-item">
-                      <span>Annualised Volatility</span>
+                      <span>Volatility / Rel Perf vs {snapshot.metrics.benchmark_symbol}</span>
                       <span>
-                        {fmtPct(snapshot.metrics.annualised_volatility_pct)}
-                      </span>
-                    </li>
-                    <li className="status-item">
-                      <span>
-                        Relative Perf vs {snapshot.metrics.benchmark_symbol}
-                      </span>
-                      <span>
-                        {fmtPct(
-                          snapshot.metrics.relative_performance_vs_benchmark_pct
-                        )}
+                        {fmtPct(snapshot.metrics.annualised_volatility_pct)} /{" "}
+                        {fmtPct(snapshot.metrics.relative_performance_vs_benchmark_pct)}
                       </span>
                     </li>
                   </ul>
@@ -199,98 +198,221 @@ export function CompanyPage({
               </div>
 
               <div className="card">
-                <h2>Data Provenance</h2>
+                <h2>Analysis &amp; Citation Guardrails</h2>
                 <ul className="status-list">
                   <li className="status-item">
-                    <span>Provider</span>
-                    <span>{snapshot.provider}</span>
-                  </li>
-                  <li className="status-item">
-                    <span>Observed Market Date</span>
-                    <span>{snapshot.observed_market_date ?? "N/A"}</span>
-                  </li>
-                  <li className="status-item">
-                    <span>Retrieved (UTC)</span>
-                    <span className="muted">{snapshot.retrieved_at_utc}</span>
-                  </li>
-                  <li className="status-item">
-                    <span>History Window</span>
+                    <span>Model / Cache</span>
                     <span>
-                      {snapshot.metrics.period_start_date ?? "N/A"} to{" "}
-                      {snapshot.metrics.period_end_date ?? "N/A"} (
-                      {snapshot.metrics.observation_count} sessions)
+                      {analysis.model_used ?? "unavailable"} ({analysis.cache_status})
+                    </span>
+                  </li>
+                  <li className="status-item">
+                    <span>Supported / Unsupported Claims</span>
+                    <span>
+                      {analysis.citations.supported_claim_count} supported ·{" "}
+                      {analysis.citations.unsupported_claim_count} unsupported
+                    </span>
+                  </li>
+                  <li className="status-item">
+                    <span>Mechanical Guardrail Flags</span>
+                    <span>
+                      {analysis.citations.numeric_mismatch_count} numeric ·{" "}
+                      {analysis.citations.direction_mismatch_count} direction
+                    </span>
+                  </li>
+                  <li className="status-item">
+                    <span>Evidence Hash</span>
+                    <span className="muted">
+                      {analysis.evidence_pack.evidence_hash.slice(0, 12)}...
                     </span>
                   </li>
                 </ul>
-                {snapshot.error && (
-                  <p className="muted" style={{ marginTop: "0.5rem" }}>
-                    Note: {snapshot.error}
-                  </p>
-                )}
               </div>
             </div>
 
-            {snapshot.bars.length >= 2 && (
-              <div className="card" style={{ marginBottom: "1rem" }}>
-                <h2>Historical EOD Close ({snapshot.bars.length} sessions)</h2>
-                <MiniCloseChart bars={snapshot.bars} />
-                <div style={{ overflowX: "auto", marginTop: "0.75rem" }}>
-                  <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.85rem" }}>
-                    <thead>
-                      <tr style={{ textAlign: "left", borderBottom: "1px solid var(--border)" }}>
-                        <th style={{ padding: "0.35rem" }}>Date</th>
-                        <th style={{ padding: "0.35rem" }}>Open</th>
-                        <th style={{ padding: "0.35rem" }}>High</th>
-                        <th style={{ padding: "0.35rem" }}>Low</th>
-                        <th style={{ padding: "0.35rem" }}>Close</th>
-                        <th style={{ padding: "0.35rem" }}>Volume</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {recentBars.map((b) => (
-                        <tr key={b.date} style={{ borderBottom: "1px solid var(--border)" }}>
-                          <td style={{ padding: "0.35rem" }}>{b.date}</td>
-                          <td style={{ padding: "0.35rem" }}>{b.open?.toFixed(2) ?? "-"}</td>
-                          <td style={{ padding: "0.35rem" }}>{b.high?.toFixed(2) ?? "-"}</td>
-                          <td style={{ padding: "0.35rem" }}>{b.low?.toFixed(2) ?? "-"}</td>
-                          <td style={{ padding: "0.35rem" }}><strong>{b.close.toFixed(2)}</strong></td>
-                          <td style={{ padding: "0.35rem" }}>{b.volume?.toLocaleString() ?? "-"}</td>
-                        </tr>
+            <div className="nav" style={{ marginBottom: "1rem" }}>
+              <button
+                type="button"
+                className={`nav-btn ${tab === "debate" ? "active" : ""}`}
+                onClick={() => setTab("debate")}
+              >
+                Debate &amp; Judge
+              </button>
+              <button
+                type="button"
+                className={`nav-btn ${tab === "evidence" ? "active" : ""}`}
+                onClick={() => setTab("evidence")}
+              >
+                Evidence ({analysis.evidence_pack.sentences.length})
+              </button>
+              <button
+                type="button"
+                className={`nav-btn ${tab === "forecast" ? "active" : ""}`}
+                onClick={() => setTab("forecast")}
+              >
+                Forecast (Stage 3)
+              </button>
+            </div>
+
+            {tab === "debate" && (
+              <div>
+                {analysis.debate.status === "unavailable" || !analysis.debate.judge ? (
+                  <div className="card">
+                    <h2>Debate &amp; Judge Unavailable</h2>
+                    <div className="empty-state">
+                      {analysis.debate.reason ??
+                        "LLM debate is unavailable. Configure GEMINI_API_KEY in .env to run Bull, Bear, Quant, and Judge."}
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    <div className="card" style={{ marginBottom: "1rem" }}>
+                      <h2>Judge Synthesis ({analysis.model_used})</h2>
+                      <p>{analysis.debate.judge.balanced_thesis}</p>
+                      <div className="grid" style={{ marginTop: "0.75rem" }}>
+                        <div className="empty-state">
+                          <strong>Plain-Language Summary (English)</strong>
+                          <p style={{ margin: "0.35rem 0 0 0", color: "var(--text)" }}>
+                            {analysis.debate.judge.plain_language_summary}
+                          </p>
+                        </div>
+                        <div className="empty-state">
+                          <strong>सरल हिंदी व्याख्या (Hindi)</strong>
+                          <p style={{ margin: "0.35rem 0 0 0", color: "var(--text)" }}>
+                            {analysis.debate.judge.hindi_explanation}
+                          </p>
+                        </div>
+                      </div>
+                      {analysis.debate.judge.claims.length > 0 && (
+                        <div style={{ marginTop: "0.75rem" }}>
+                          <strong>Judge Claims &amp; Citations</strong>
+                          <ul className="status-list">
+                            {analysis.debate.judge.claims.map((c, idx) => (
+                              <li key={idx} className="status-item" style={{ display: "block" }}>
+                                <div>
+                                  <span className="badge">{c.claim_type}</span> {c.text}
+                                </div>
+                                <CitationTrace
+                                  evidenceIds={c.evidence_ids}
+                                  evidenceMap={evidenceMap}
+                                  trace={traceByRoleAndText.get(`judge::${c.text}`)}
+                                />
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="grid">
+                      {analysis.debate.analysts.map((a) => (
+                        <div key={a.role} className="card">
+                          <h2 style={{ textTransform: "uppercase" }}>{a.role} Analyst</h2>
+                          <p className="muted">{a.stance_summary}</p>
+                          <strong>Claims</strong>
+                          <ul className="status-list">
+                            {a.claims.map((c, idx) => (
+                              <li key={idx} className="status-item" style={{ display: "block" }}>
+                                <div>
+                                  <span className="badge">{c.claim_type}</span> {c.text}
+                                </div>
+                                <CitationTrace
+                                  evidenceIds={c.evidence_ids}
+                                  evidenceMap={evidenceMap}
+                                  trace={traceByRoleAndText.get(`${a.role}::${c.text}`)}
+                                />
+                              </li>
+                            ))}
+                          </ul>
+                          {a.key_risks.length > 0 && (
+                            <p className="muted" style={{ marginTop: "0.5rem" }}>
+                              <strong>Risks:</strong> {a.key_risks.join("; ")}
+                            </p>
+                          )}
+                        </div>
                       ))}
-                    </tbody>
-                  </table>
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
+
+            {tab === "evidence" && (
+              <div>
+                <div className="card" style={{ marginBottom: "1rem" }}>
+                  <h2>Evidence Sentences (EV-&lt;doc&gt;#s&lt;n&gt;)</h2>
+                  <ul className="status-list">
+                    {analysis.evidence_pack.sentences.map((s) => (
+                      <li key={s.evidence_id} className="status-item" style={{ display: "block" }}>
+                        <div style={{ display: "flex", gap: "0.4rem", alignItems: "center", flexWrap: "wrap" }}>
+                          <strong>{s.evidence_id}</strong>
+                          <TrustBadge label={s.trust_label} />
+                          <span className="badge">{s.source_category}</span>
+                          <span className="muted">
+                            {s.publisher} · {s.retrieved_at_utc}
+                          </span>
+                        </div>
+                        <div style={{ marginTop: "0.25rem" }}>{s.original_text}</div>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+
+                <div className="card" style={{ marginBottom: "1rem" }}>
+                  <h2>Unavailable Feeds</h2>
+                  <ul>
+                    {analysis.evidence_pack.unavailable_feeds.map((u) => (
+                      <li key={u} className="muted">
+                        {u}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+
+                {snapshot.bars.length >= 2 && (
+                  <div className="card">
+                    <h2>Historical EOD Close ({snapshot.bars.length} sessions)</h2>
+                    <MiniCloseChart bars={snapshot.bars} />
+                    <div style={{ overflowX: "auto", marginTop: "0.75rem" }}>
+                      <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.85rem" }}>
+                        <thead>
+                          <tr style={{ textAlign: "left", borderBottom: "1px solid var(--border)" }}>
+                            <th style={{ padding: "0.35rem" }}>Date</th>
+                            <th style={{ padding: "0.35rem" }}>Close</th>
+                            <th style={{ padding: "0.35rem" }}>Volume</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {recentBars.map((b) => (
+                            <tr key={b.date} style={{ borderBottom: "1px solid var(--border)" }}>
+                              <td style={{ padding: "0.35rem" }}>{b.date}</td>
+                              <td style={{ padding: "0.35rem" }}>
+                                <strong>{b.close.toFixed(2)}</strong>
+                              </td>
+                              <td style={{ padding: "0.35rem" }}>
+                                {b.volume?.toLocaleString() ?? "-"}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {tab === "forecast" && (
+              <div className="card">
+                <h2>{analysis.forecast.target}</h2>
+                <div className="empty-state">
+                  {analysis.forecast.note} (Status: {analysis.forecast.status})
                 </div>
               </div>
             )}
           </>
         )
       )}
-
-      <div className="grid">
-        <div className="card">
-          <h2>Debate Tab (Stage 2)</h2>
-          <div className="empty-state">
-            Bull, Bear, Quant, and Judge perspectives (with English &amp; Hindi
-            explanations) are not enabled yet (planned Stage 2).
-          </div>
-        </div>
-
-        <div className="card">
-          <h2>Forecast Tab (Stage 3)</h2>
-          <div className="empty-state">
-            20-session beat-NIFTY-50 probability forecast is not enabled yet
-            (planned Stage 3).
-          </div>
-        </div>
-
-        <div className="card">
-          <h2>News &amp; Filings Evidence (Not Available)</h2>
-          <div className="empty-state">
-            News and regulatory filings feeds are currently unavailable. No
-            synthetic news is generated.
-          </div>
-        </div>
-      </div>
     </section>
   );
 }

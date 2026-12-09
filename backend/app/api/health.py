@@ -3,8 +3,10 @@
 from datetime import datetime, timezone
 from fastapi import APIRouter, Depends
 
+from backend.app.api.analysis import get_debate_orchestrator
 from backend.app.core.config import get_settings
 from backend.app.models.schemas import HealthResponse, ProviderStatus, StatusResponse
+from backend.app.services.agents import DebateOrchestrator
 from backend.app.services.market_service import MarketService, get_market_service
 
 router = APIRouter(prefix="/api", tags=["system"])
@@ -25,16 +27,29 @@ def get_health() -> HealthResponse:
 @router.get("/status", response_model=StatusResponse)
 def get_status(
     market_service: MarketService = Depends(get_market_service),
+    orchestrator: DebateOrchestrator = Depends(get_debate_orchestrator),
 ) -> StatusResponse:
     """Return system, provider, and limitation status."""
     settings = get_settings()
-    gemini_configured = bool(
-        settings.gemini_api_key
-        and settings.gemini_api_key != "your_gemini_api_key_here"
-    )
     market_status, last_refresh, cache_age, market_detail = (
         market_service.get_cache_status_summary()
     )
+    provider = orchestrator.provider
+    model_id = provider.selected_model_id
+    if not provider.is_configured:
+        gemini_status = "not_configured"
+        gemini_detail = "GEMINI_API_KEY not set; LLM debate unavailable."
+    elif model_id:
+        gemini_status = "available"
+        gemini_detail = f"Runtime-discovered Flash model: {model_id}"
+    else:
+        gemini_status = "configured"
+        gemini_detail = (
+            getattr(provider, "last_error", None)
+            or "GEMINI_API_KEY configured; model discovery runs on first analysis."
+        )
+
+    cache_stats = orchestrator.cache.stats()
     return StatusResponse(
         service=settings.app_name,
         version=settings.app_version,
@@ -52,12 +67,8 @@ def get_status(
             ),
             ProviderStatus(
                 name="gemini",
-                status="configured" if gemini_configured else "not_configured",
-                detail=(
-                    "API key present; runtime model discovery enabled in Stage 2."
-                    if gemini_configured
-                    else "GEMINI_API_KEY not set; model calls disabled in Stage 1."
-                ),
+                status=gemini_status,
+                detail=gemini_detail,
             ),
             ProviderStatus(
                 name="news_filings",
@@ -67,9 +78,11 @@ def get_status(
         ],
         last_market_refresh=last_refresh,
         cache_age_seconds=cache_age,
+        llm_model_id=model_id,
+        analysis_cache_entries=cache_stats.get("cached_entries", 0),
         known_limitations=[
-            "Stage 1: EOD market data (yfinance) and deterministic Python quant only; no live intraday feed.",
-            "News, filings, Debate/Judge, Forecast probability, Portfolio, and Shock Lab are not yet enabled.",
+            "Stage 2: EOD market data (yfinance), Python quant, EvidencePack citations, and Bull/Bear/Quant + Judge (EN/HI) enabled.",
+            "News, regulatory filings, Forecast probability (Stage 3), Paper Portfolio (Stage 3), and Shock Lab (Stage 4) are not yet enabled.",
             "Paper trading and educational research only.",
         ],
     )

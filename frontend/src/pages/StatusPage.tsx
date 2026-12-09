@@ -42,6 +42,18 @@ export function StatusPage({ health, status, error }: StatusPageProps) {
                 <span>Server Time (UTC)</span>
                 <span className="muted">{health.timestamp}</span>
               </li>
+              {status && (
+                <>
+                  <li className="status-item">
+                    <span>Discovered Gemini Model</span>
+                    <span>{status.llm_model_id ?? "Not yet discovered"}</span>
+                  </li>
+                  <li className="status-item">
+                    <span>Cached Debate Analyses</span>
+                    <span>{status.analysis_cache_entries}</span>
+                  </li>
+                </>
+              )}
             </ul>
           ) : (
             <div className="empty-state">Loading /api/health...</div>

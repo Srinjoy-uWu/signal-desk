@@ -17,6 +17,8 @@ class Settings(BaseSettings):
 
     # Non-negotiable operational & risk defaults
     llm_max_concurrency: int = 2
+    gemini_max_concurrency: int = 2
+    gemini_cache_ttl_seconds: int = 1800
     paper_trading_only: bool = True
     allowed_url_hosts: tuple[str, ...] = ("rbi.org.in", "nseindia.com")
 

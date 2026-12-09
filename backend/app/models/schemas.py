@@ -31,4 +31,6 @@ class StatusResponse(BaseModel):
     providers: list[ProviderStatus]
     last_market_refresh: str | None
     cache_age_seconds: int | None
+    llm_model_id: str | None = None
+    analysis_cache_entries: int = 0
     known_limitations: list[str]
