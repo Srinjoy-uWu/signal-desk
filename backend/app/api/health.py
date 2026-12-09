@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Depends
 
 from backend.app.api.analysis import get_debate_orchestrator
+from backend.app.core.audit import get_audit_log
 from backend.app.core.config import get_settings
 from backend.app.models.schemas import HealthResponse, ProviderStatus, StatusResponse
 from backend.app.services.agents import DebateOrchestrator
@@ -80,9 +81,10 @@ def get_status(
         cache_age_seconds=cache_age,
         llm_model_id=model_id,
         analysis_cache_entries=cache_stats.get("cached_entries", 0),
+        audit_stats=get_audit_log().stats(),
         known_limitations=[
-            "Stage 3: EOD market data, Python quant, EvidencePack/Debate/Judge, 20-session Forecast, and Paper Portfolio enabled.",
-            "News, regulatory filings, and Shock Lab (Stage 4) are not yet enabled.",
+            "Stage 4: EOD market data, Debate/Judge, 20-session Forecast, Paper Portfolio, and Shock Lab (text + PDF + SSRF guardrails) enabled.",
+            "News and regulatory filings feeds remain best-effort/unavailable; no synthetic news is generated.",
             "Paper trading and educational research only.",
         ],
     )

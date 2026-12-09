@@ -59,7 +59,7 @@ def split_sentences(text: str) -> list[str]:
     protected = re.sub(r"\bInc\.", "Inc<DOT>", protected)
     protected = re.sub(r"(\d)\.(\d)", r"\1<DOT>\2", protected)
     protected = re.sub(r"\.NS\b", "<DOT>NS", protected)
-    parts = re.split(r"(?<=[.!?])\s+", protected)
+    parts = re.split(r"(?<=[.!?।])\s+", protected)
     return [p.replace("<DOT>", ".").strip() for p in parts if p.strip()]
 
 

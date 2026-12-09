@@ -1,9 +1,11 @@
 import type {
   CompanyAnalysisResponse,
+  FeedItem,
   HealthResponse,
   InstrumentSnapshot,
   MarketOverviewResponse,
   PaperPortfolioResponse,
+  ShockRerunResponse,
   StatusResponse,
 } from "../types/api";
 
@@ -61,4 +63,57 @@ export function getPaperPortfolio(
 ): Promise<PaperPortfolioResponse> {
   const qs = refresh ? "?refresh=true" : "";
   return fetchJson<PaperPortfolioResponse>(`/api/portfolio${qs}`);
+}
+
+export function listFeedItems(): Promise<FeedItem[]> {
+  return fetchJson<FeedItem[]>("/api/feed");
+}
+
+export function createFeedItem(payload: {
+  headline: string;
+  body: string;
+  source: string;
+  url?: string;
+}): Promise<FeedItem> {
+  return fetchJson<FeedItem>("/api/feed", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function uploadPdfFeedItem(formData: FormData): Promise<FeedItem> {
+  const res = await fetch("/api/feed/upload-pdf", {
+    method: "POST",
+    body: formData,
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: `HTTP ${res.status}` }));
+    throw new Error(err.detail ?? `HTTP ${res.status}`);
+  }
+  return res.json() as Promise<FeedItem>;
+}
+
+export function verifyFeedItem(
+  itemId: string,
+  symbol = "HDFCBANK.NS"
+): Promise<FeedItem> {
+  return fetchJson<FeedItem>(
+    `/api/feed/${encodeURIComponent(itemId)}/verify?symbol=${encodeURIComponent(symbol)}`,
+    { method: "POST" }
+  );
+}
+
+export function rerunFeedItem(
+  itemId: string,
+  symbol = "HDFCBANK.NS"
+): Promise<ShockRerunResponse> {
+  return fetchJson<ShockRerunResponse>(
+    `/api/feed/${encodeURIComponent(itemId)}/rerun`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ symbol }),
+    }
+  );
 }

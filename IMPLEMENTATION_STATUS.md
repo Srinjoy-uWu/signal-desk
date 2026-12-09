@@ -1,7 +1,7 @@
 # SIGNAL DESK — Implementation Status
 
-**Last Updated:** 2026-12-09T23:41+05:30  
-**Current Stage:** Stage 3 complete; ready for Stage 4 (Shock Lab and manipulation defense)
+**Last Updated:** 2026-12-10T00:00+05:30  
+**Current Stage:** Stage 4 complete; ready for Stage 5 (Deployment and submission)
 
 ## Stage Checklist
 
@@ -46,16 +46,16 @@
     - `npm --prefix frontend run build` → `tsc -b && vite build` succeeded in `568ms` (`38` modules)
     - Live API probe: `HDFCBANK.NS` forecast `37.0% probability to beat NIFTY 50 over 4 weeks (20 trading sessions)` (`calibrated`, `24` non-overlapping windows, Brier `0.2315` vs `0.25`); `GET /api/portfolio` `status: ready` across all 8 NSE tickers (`Financials: 0.3189`, `CASH: 0.2232`, stress scaling triggered `0.0874 -> 0.0799`)
 
-- [ ] **Stage 4 — Shock Lab and manipulation defense**
-  - [ ] Implement `sanitization.py` (Unicode normalization, zero-width & HTML-comment stripping, EN/HI injection scan + audit log) applying to both **plain-text** and **PDF** inputs
-  - [ ] Implement `pdf_extractor.py` with page-level provenance and explicit errors for malformed, encrypted, or image-only PDFs without OCR (never fabricate extracted text)
-  - [ ] Implement `url_fetcher.py` (exact-host HTTPS allowlist `rbi.org.in` / `nseindia.com`, no redirects, private-IP block, size/time bounds)
-  - [ ] Implement `shock_lab.py` and Feed UI:
-    - [ ] Support plain-text Feed items (headline, short body, source, optional URL) and poisoned PDF uploads
-    - [ ] Initialize every incoming Feed item as `UNVERIFIED`; run optional best-effort corroboration (RBI/NSE, news, market moves) for real vs hypothetical judge scenarios
-    - [ ] Maintain separate **Base** and **Scenario** analyses; label unverified claims `UNVERIFIED` with conditional **`IF TRUE`** impact assessments and no firm conclusions; never silently alter Base thesis or Base forecast
-    - [ ] Reuse cached analyst outputs on live reruns
-  - [ ] Gate: Text + PDF injection & SSRF test suites pass; malformed/encrypted/image-only PDFs fail explicitly; unverified/hypothetical shocks leave Base unchanged and render conditional `IF TRUE` Scenario impact
+- [x] **Stage 4 — Shock Lab and manipulation defense**
+  - [x] Installed `pypdf-7.3.1` and `python-multipart-0.0.34` in Python 3.15.2 `.venv` and updated `pyproject.toml`
+  - [x] Implemented `audit.py`, `sanitization.py` (NFKC, zero-width & HTML-comment strip, EN/paraphrased/Hindi/Hinglish injection scan + audit log), and `evidence_registry.py` Hindi danda (`।`) sentence splitting
+  - [x] Implemented `pdf_extractor.py` (offline `pypdf`, 5 MB / 25 page limits, page provenance `EV-<id>#p<page>s<n>`, explicit HTTP 400 for malformed/encrypted/image-only PDFs)
+  - [x] Implemented `url_fetcher.py` (exact-host HTTPS allowlist `rbi.org.in` / `nseindia.com`, no credentials/IP-literals/non-443 ports, `follow_redirects=False` rejecting 3xx, private-IP DNS block, 5s timeout & 512 KB cap)
+  - [x] Implemented `shock_lab.py` & `api/feed.py` (`GET/POST /api/feed`, `POST /api/feed/upload-pdf`, `POST /api/feed/{id}/verify`, `POST /api/feed/{id}/rerun`) + `ShockLabPage`, `SideBySideThesis`, and `StatusPage` audit stats
+  - [x] **Gate verified:**
+    - `.\.venv\Scripts\python.exe -m pytest -v` → **52 passed in 2.97s** (all Stage 0–4 tests)
+    - `npm --prefix frontend run build` → `tsc -b && vite build` succeeded in `504ms` (`39` modules)
+    - Live probe: fake allegation + injection + lookalike URL (`rbi.org.in.attacker.example`) stripped injection, stayed `UNVERIFIED`, reused cached Base analysts (`cache_reused: True`), kept `base_prob=37.0` unchanged, and rendered `IF TRUE` Scenario (`34.0`, `-3.0 pp`); hypothetical macro shock applied `-4.0 pp` `judgement overlay, not model-calibrated` (`33.0`) with `port_valid: True`
 
 - [ ] **Stage 5 — Deployment and submission**
   - [ ] Deploy single-origin service and validate cold start, env secrets, and live Shock Lab flow

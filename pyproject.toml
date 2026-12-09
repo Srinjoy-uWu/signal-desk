@@ -9,6 +9,8 @@ dependencies = [
     "pydantic-settings>=2.5.0",
     "yfinance>=1.0.0",
     "google-genai>=1.0.0",
+    "pypdf>=5.0.0",
+    "python-multipart>=0.0.12",
 ]
 
 [project.optional-dependencies]

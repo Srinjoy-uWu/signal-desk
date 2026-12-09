@@ -33,4 +33,5 @@ class StatusResponse(BaseModel):
     cache_age_seconds: int | None
     llm_model_id: str | None = None
     analysis_cache_entries: int = 0
+    audit_stats: dict[str, int] = {}
     known_limitations: list[str]

@@ -22,6 +22,7 @@ export interface StatusResponse {
   cache_age_seconds: number | null;
   llm_model_id: string | null;
   analysis_cache_entries: number;
+  audit_stats: Record<string, number>;
   known_limitations: string[];
 }
 
@@ -253,4 +254,86 @@ export interface PaperPortfolioResponse {
   stress_audit: StressScalingAudit;
   unavailable_symbols: string[];
   generated_at_utc: string;
+}
+
+export interface RemovedInstruction {
+  removed_text: string;
+  rule_matched: string;
+}
+
+export interface SanitizationResult {
+  raw_text: string;
+  normalized_text: string;
+  sanitized_text: string;
+  trust_label: string;
+  injection_detected: boolean;
+  removed_instructions: RemovedInstruction[];
+  matched_rules: string[];
+}
+
+export interface VerificationReport {
+  status: "VERIFIED" | "CORROBORATED" | "UNVERIFIED" | "UNABLE_TO_CHECK";
+  reason: string;
+  sources_searched: string[];
+  fetches_attempted: string[];
+  unavailable_feeds: string[];
+  supporting_evidence: string[];
+  contradicting_evidence: string[];
+  checked_at_utc: string;
+}
+
+export interface FeedItem {
+  item_id: string;
+  item_type: "text" | "pdf";
+  headline: string;
+  body: string;
+  source: string;
+  url: string | null;
+  category: string;
+  trust_label: string;
+  verification_status: "VERIFIED" | "CORROBORATED" | "UNVERIFIED" | "UNABLE_TO_CHECK";
+  sanitization: SanitizationResult;
+  pdf_filename: string | null;
+  pdf_page_count: number | null;
+  pdf_evidence_sentences: EvidenceSentence[];
+  verification_report: VerificationReport | null;
+  created_at_utc: string;
+}
+
+export interface ScenarioOverlay {
+  overlay_label: string;
+  base_probability_pct: number | null;
+  scenario_delta_pct: number;
+  scenario_probability_pct: number | null;
+  direction: "negative" | "positive" | "neutral";
+  affected_scope: string;
+  rationale: string;
+}
+
+export interface ShockRerunResponse {
+  item: FeedItem;
+  base_case: {
+    symbol: string;
+    forecast: ForecastResult;
+    debate: DebateResult;
+  };
+  scenario_case: {
+    symbol: string;
+    scenario_badge: string;
+    verification_status: string;
+    conditional_prefix: string;
+    affected_sectors_and_companies: string[];
+    direction_of_impact: string;
+    assumptions_and_uncertainty: string[];
+    overlay: ScenarioOverlay;
+    scenario_summary_en: string;
+    scenario_summary_hi: string;
+    judge_scenario: JudgeSynthesis | null;
+    portfolio_constraints_valid: boolean;
+    portfolio_cash_weight: number;
+    portfolio_revalidation_notes: string[];
+  };
+  analyst_cache_reused: boolean;
+  sources_searched: string[];
+  rerun_at_utc: string;
 }

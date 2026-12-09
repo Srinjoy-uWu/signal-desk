@@ -52,6 +52,15 @@ export function StatusPage({ health, status, error }: StatusPageProps) {
                     <span>Cached Debate Analyses</span>
                     <span>{status.analysis_cache_entries}</span>
                   </li>
+                  <li className="status-item">
+                    <span>Security &amp; Rerun Audit Events</span>
+                    <span>
+                      {status.audit_stats?.total ?? 0} total (
+                      {status.audit_stats?.sanitization ?? 0} sanitization ·{" "}
+                      {status.audit_stats?.verification ?? 0} verification ·{" "}
+                      {status.audit_stats?.shock_rerun ?? 0} rerun)
+                    </span>
+                  </li>
                 </>
               )}
             </ul>

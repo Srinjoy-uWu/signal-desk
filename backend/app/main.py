@@ -6,6 +6,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from backend.app.api.analysis import router as analysis_router
+from backend.app.api.feed import router as feed_router
 from backend.app.api.health import router as health_router
 from backend.app.api.market import router as market_router
 from backend.app.api.portfolio import router as portfolio_router
@@ -27,6 +28,7 @@ def create_app(frontend_dist: Path | None = None) -> FastAPI:
     app.include_router(market_router)
     app.include_router(analysis_router)
     app.include_router(portfolio_router)
+    app.include_router(feed_router)
 
     dist_dir = frontend_dist if frontend_dist is not None else FRONTEND_DIST
     assets_dir = dist_dir / "assets"
