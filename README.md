@@ -2,51 +2,89 @@
 
 > **Disclaimer:** Research and educational prototype only. **Paper trading only** — no brokerage integration, no credentials, no real-money orders, and not financial advice.
 
-## Project Purpose
-SIGNAL DESK is an AI-assisted equity research and paper-portfolio prototype built for the PromptWaves hackathon. It pairs a deterministic Python quantitative, forecasting, and risk-control core with multi-perspective LLM analysis (Bull, Bear, Quant, and Judge) grounded in sentence-level evidence citations and manipulation-resistant document handling.
+## 1. Project Overview
+**SIGNAL DESK** is an AI-assisted Indian equity research and risk-managed paper-portfolio prototype built for the **PromptWaves** hackathon. It addresses the core challenge of combining LLM reasoning with verifiable market evidence: Python deterministically owns all numbers (returns, volatility, 20-session forecast probabilities, portfolio weights, sector caps, and stress scaling), while multi-perspective LLM agents debate grounded evidence with sentence-level citations and manipulation resistance.
 
-## Architecture (Stage 0 Placeholder)
-See [ARCHITECTURE.md](ARCHITECTURE.md) for the full component layout, API contracts, data-flow diagram, and security boundaries:
-- **Backend:** FastAPI (`backend/app/`) serving `/api/*` and the built React SPA (`frontend/dist`) on a single origin.
-- **Frontend:** React + Vite (`frontend/`) with five screens: Overview, Company, Portfolio, Shock Lab / Feed, and Status.
-- **Data & Model Boundaries:** Python owns all numbers (probabilities, weights, sector exposure, stress scaling, citation/numeric validation). LLMs operate behind a replaceable `GeminiProvider` without tool execution.
+## 2. Architecture & Agent Roles
+See [ARCHITECTURE.md](ARCHITECTURE.md) and [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) for the full contract and stage log.
 
-## Data Sources & Market Adapter (Stage 1)
-- **Market data provider:** Yahoo Finance via `yfinance` (`1.8.0`) behind a provider-neutral `MarketDataProvider` interface.
-- **Initial instruments:** `HDFCBANK.NS` (HDFC Bank Ltd) and `^NSEI` (NIFTY 50 Index), ~24 months (`period="2y"`) of completed daily EOD candles (`1d_eod`).
-- **Provenance & caching:** Every response exposes `provider`, `symbol`, `retrieved_at_utc`, `observed_market_date`, `currency`, `interval`, `cache_status` (`hit` / `miss` / `stale` / `unavailable`), and `freshness_status`. Cached in the system temp dir with configurable TTL (`900s` default) and stale-data fallback if the provider is unreachable.
-- **News & filings:** Best-effort; currently unavailable (no synthetic news is generated).
-- **Limitations:** EOD daily close only (not live intraday); Stage 2–4 features (Gemini Debate/Judge, 20-session Forecast probability, Paper Portfolio, Shock Lab) are not yet enabled.
+- **Single-Origin Service:** FastAPI (`backend/app/`) exposes `/api/*` and serves the built React + Vite SPA (`frontend/dist/`) from one origin.
+- **Five UI Screens:** Overview, Company (Debate & Judge, Evidence, Forecast), Portfolio, Shock Lab / Feed, and Status.
+- **Agents (No Numeric Authority):**
+  - **Bull Analyst:** Constructive thesis grounded strictly in `EV-<doc>#s<n>` evidence IDs.
+  - **Bear Analyst:** Skeptical/risk thesis grounded strictly in `EV-<doc>#s<n>` evidence IDs.
+  - **Quant Analyst:** Interprets Python-computed return, volatility, and relative-performance metrics.
+  - **Judge:** Synthesizes Bull, Bear, and Quant arguments, lists disagreements and missing evidence, and produces both a plain-language English summary and a Hindi (`Devanagari`) explanation.
 
-## Local Setup
+## 3. Data Sources & Terms
+- **Market Data (`yfinance`):** Fetches ~24 months (`period="2y"`) of completed daily EOD candles (`1d_eod`) for NSE tickers (`HDFCBANK.NS`, `ICICIBANK.NS`, `SBIN.NS`, `RELIANCE.NS`, `INFY.NS`, `TCS.NS`, `LT.NS`, `ITC.NS`) and the NIFTY 50 benchmark (`^NSEI`).
+- **EOD Disclosure:** Uses completed daily sessions only (dropping incomplete intraday bars before 15:35 IST on trading days). Never relabels EOD data as live/intraday.
+- **Provenance & Caching:** Every response carries `provider`, `symbol`, `retrieved_at_utc`, `observed_market_date`, `currency`, `interval`, `cache_status` (`hit`/`miss`/`stale`/`unavailable`), and `freshness_status`. Disposable caches are stored in the system temp directory (`/tmp` on Linux/Render).
+- **News & Filings:** Best-effort feeds; currently marked `unavailable` rather than fabricating synthetic news.
 
-### 1. Environment Variables
-```powershell
-Copy-Item .env.example .env
-```
-Edit `.env` locally as needed. Never commit `.env` or API keys.
+## 4. Models & Provider
+- **SDK & Call Path:** `GeminiProvider` uses `google-genai` (`client.models.list()` and `client.aio.models.generate_content()` only — no tool execution or Interactions API).
+- **Runtime Model Discovery & Fallback:** Discovers available `generateContent`-capable models at runtime, preferring `gemini-3.*` `flash-lite` models first (for higher Free Tier RPD quota), followed by `gemini-3.*` `flash`. Automatically falls back across discovered candidates on `429`, `503` (1s retry + fallback), and `404` (retired for process lifetime).
+- **Budget & Caching:** Bull, Bear, and Quant run with concurrency capped at `2` (`asyncio.Semaphore(2)`), followed by 1 Judge call (4 calls total). Outputs are cached by SHA-256 `evidence_hash` so unchanged packs reuse cached results (`0` repeat calls).
 
-### 2. Backend (Python 3.15.2 `.venv`)
+## 5. AI Coding Assistant Disclosure
+- **Tools Used:** Google Antigravity, ChatGPT, and Gemini were used to assist with scaffolding, code generation, test authoring, and documentation during the hackathon.
+- **Human Ownership:** All architecture, security boundaries, verification runs, and submission decisions were reviewed and validated by the participant.
+
+## 6. Forecast Methodology & Limitations
+- **Target:** `"{X}% probability to beat NIFTY 50 over 4 weeks (20 trading sessions)"` — defined as stock forward 20-trading-session total return exceeding `^NSEI` forward 20-trading-session total return.
+- **Non-Overlapping Validation:** Uses strictly non-overlapping 20-session forward windows (`non_overlapping_sample_count`) so sample counts are never inflated by overlapping windows.
+- **Estimator:** Regularised empirical beat rate with Beta-Binomial shrinkage toward a `50%` baseline (`prior_strength = 10.0`) plus a bounded trailing 20-session relative-momentum tilt (`tanh`, clamped to `[15%, 85%]`), paired with chronological out-of-sample Brier score vs the `50%` baseline.
+- **Limitations:** Short histories (`< 12` non-overlapping windows) are explicitly labelled `provisional`. LLMs cannot set or alter forecast probabilities.
+
+## 7. Citation & Manipulation Defense
+- **Sentence-Level Citations:** Evidence is split deterministically into `EV-<doc>#s<n>` (and `EV-<id>#p<page>s<n>` for PDFs). Unknown IDs are flagged `UNSUPPORTED`. Mechanical guardrails (`mechanical_guardrail`) normalize numeric tokens (`3.4%` == `3.40%`, `1,250.0` == `1250`) and flag obvious polarity mismatches.
+- **Untrusted Input Sanitization:** Plain-text Feed items and PDFs undergo NFKC Unicode normalization, zero-width character stripping, HTML comment extraction/stripping, and scanning for direct English, paraphrased English, Hindi, and Hinglish prompt injections. Only flagged instruction sentences are removed and recorded in the audit log; remaining text is tagged `UNTRUSTED_SANITIZED`.
+- **Offline PDF Extraction:** Uses `pypdf` offline (5 MB / 25 page caps) with page-level provenance. Encrypted, malformed, or image-only PDFs without OCR return explicit HTTP `400` errors without fabricating text.
+- **SSRF-Safe URL Fetcher:** Permits `https://` and exact hostnames `rbi.org.in` / `nseindia.com` only; rejects credentials, IP literals, non-443 ports, `3xx` redirects, and private/reserved DNS IPs; enforces 5s timeout and 512 KB max body.
+- **Base vs Scenario Isolation:** Incoming Feed items start `UNVERIFIED`. Unverified claims and hypothetical judge scenarios never alter the Base thesis or Base forecast; they render side by side as conditional `IF TRUE` Scenarios with a bounded Python overlay labelled `"judgement overlay, not model-calibrated"`.
+
+## 8. Paper Portfolio & Risk Controls
+- **Sizing & Sector Aggregation:** Inverse-volatility weighting across the 8-stock NSE watchlist with `CASH` as an explicit holding. `HDFCBANK.NS`, `ICICIBANK.NS`, and `SBIN.NS` aggregate under one shared `Financials` sector bucket.
+- **Hard Constraints:** `max_single_position_weight = 0.25`, `max_sector_weight = 0.35`, `min_cash_weight = 0.15`, `max_stress_loss_pct = 0.08`.
+- **Stress Scaling & Audit:** Evaluates defined drawdowns (`Broad Market -10%` and `Financials -15% / Market -7%`). If worst-case stress loss exceeds `8%`, Python automatically scales risky positions down into `CASH` and logs pre/post weights and losses.
+- **Paper-Only Guarantee:** Zero brokerage APIs, credentials, or real-money order routes.
+
+## 9. Local Setup, Tests & Render Deployment
+
+### Environment Variables
+Copy `.env.example` to `.env` locally (never commit `.env`):
+- `GEMINI_API_KEY` — Google Gemini API key (optional; if unset, LLM debate returns an explicit `unavailable` state).
+- `APP_ENV` — `development` or `production`.
+- `LOG_LEVEL` — logging level (default `INFO`).
+- `CACHE_DIR` — optional override for disposable cache directory (defaults to system temp dir).
+
+### Local Run (Single-Origin)
 ```powershell
 .\.venv\Scripts\Activate.ps1
-python -m pip install fastapi uvicorn pydantic-settings pytest httpx
-uvicorn backend.app.main:app --reload --port 8000
-```
-
-### 3. Frontend (React + Vite)
-```powershell
-cd frontend
-npm install
-npm run dev       # Dev server on http://localhost:5173 (proxies /api -> 127.0.0.1:8000)
-npm run build     # Production build to frontend/dist (served by FastAPI at http://127.0.0.1:8000)
-```
-
-## Test Commands
-```powershell
-.\.venv\Scripts\python.exe -m pytest -v
+npm --prefix frontend ci
 npm --prefix frontend run build
+.\.venv\Scripts\python.exe -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000
+```
+Open `http://127.0.0.1:8000`.
+
+### Automated Tests
+```powershell
+.\.venv\Scripts\python.exe -m pytest -v   # 52 passed
+npm --prefix frontend run build          # tsc -b && vite build
 ```
 
-## AI-Coding-Assistant Disclosure (Placeholder)
-- **Tools used:** Google Antigravity (AI coding assistant) — to be finalized with exact usage notes in Stage 5.
-- **Human ownership:** All architecture, verification, and hackathon submission decisions are reviewed by the participant.
+### Render Deployment
+Configured in [render.yaml](render.yaml) as a single free Python web service (`PYTHON_VERSION=3.12.8`):
+- **Build:** `npm --prefix frontend ci && npm --prefix frontend run build && pip install -r requirements.txt`
+- **Start:** `uvicorn backend.app.main:app --host 0.0.0.0 --port $PORT`
+- Set `GEMINI_API_KEY` in the Render dashboard environment variables.
+
+## 10. Submission Links & Demo Assets
+- **Deployed URL:** `[ADD DEPLOYED URL]`
+- **Demo Video:** `[ADD DEMO VIDEO LINK]`
+- **Screenshots:** `[ADD SCREENSHOTS]`
+
+## 11. Risk Disclaimer & Known Limitations
+- **Not Financial Advice:** SIGNAL DESK is strictly an educational and research prototype using paper positions only.
+- **Known Limitations:** Daily EOD bars only (no live intraday feed); news and regulatory filings feeds are currently unavailable; Render Free instances spin down after 15 minutes of inactivity and use ephemeral `/tmp` caches; Stage 4 Shock Lab state is stored in memory for the demo session.
