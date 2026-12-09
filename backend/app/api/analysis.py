@@ -1,4 +1,4 @@
-"""Company analysis endpoint combining Stage 1 market data with Stage 2 debate & citations."""
+"""Company analysis endpoint combining Stage 1 market data, Stage 2 debate, and Stage 3 forecast."""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
 from backend.app.adapters.llm.gemini_provider import GeminiProvider
+from backend.app.adapters.market.yfinance_adapter import INSTRUMENT_NAMES
 from backend.app.core.config import get_settings
 from backend.app.services.agents import (
     DebateCache,
@@ -16,6 +17,7 @@ from backend.app.services.agents import (
 )
 from backend.app.services.citations import CitationReport
 from backend.app.services.evidence_registry import EvidencePack, build_evidence_pack
+from backend.app.services.forecast import ForecastResult, compute_forecast
 from backend.app.services.market_service import (
     InstrumentSnapshot,
     MarketService,
@@ -25,16 +27,8 @@ from backend.app.services.market_service import (
 router = APIRouter(prefix="/api", tags=["analysis"])
 
 
-class ForecastPlaceholder(BaseModel):
-    """Honest Stage 3 placeholder for the 20-session forecast."""
-
-    status: Literal["not_implemented_stage_3"] = "not_implemented_stage_3"
-    target: str = "Probability to beat NIFTY 50 over 4 weeks (20 trading sessions)"
-    note: str = "Forecast probability engine activates in Stage 3; no invented probability is shown."
-
-
 class CompanyAnalysisResponse(BaseModel):
-    """Full Stage 2 analysis response for GET /api/company/{symbol}/analysis."""
+    """Full Stage 3 analysis response for GET /api/company/{symbol}/analysis."""
 
     symbol: str
     name: str
@@ -44,7 +38,7 @@ class CompanyAnalysisResponse(BaseModel):
     citations: CitationReport
     cache_status: Literal["hit", "miss", "unavailable"]
     model_used: str | None = None
-    forecast: ForecastPlaceholder = ForecastPlaceholder()
+    forecast: ForecastResult
 
 
 @lru_cache(maxsize=1)
@@ -68,11 +62,11 @@ async def get_company_analysis(
     market_service: MarketService = Depends(get_market_service),
     orchestrator: DebateOrchestrator = Depends(get_debate_orchestrator),
 ) -> CompanyAnalysisResponse:
-    """Return Stage 1 market data, EvidencePack, Stage 2 Debate/Judge, and Citations."""
-    if symbol not in market_service.instruments:
+    """Return Stage 1 market data, EvidencePack, Stage 2 Debate/Judge, and Stage 3 Forecast."""
+    if symbol not in INSTRUMENT_NAMES and symbol not in market_service.instruments:
         raise HTTPException(
             status_code=404,
-            detail=f"Symbol '{symbol}' is not in the universe: {list(market_service.instruments)}",
+            detail=f"Symbol '{symbol}' is not in the universe: {list(INSTRUMENT_NAMES)}",
         )
 
     snapshot = market_service.get_instrument_snapshot(symbol, force_refresh=refresh_market)
@@ -86,6 +80,12 @@ async def get_company_analysis(
 
     pack = build_evidence_pack(snapshot, bench_snapshot)
     debate = await orchestrator.run_debate(pack)
+    forecast = snapshot.forecast or compute_forecast(
+        snapshot.bars,
+        bench_snapshot.bars if bench_snapshot else None,
+        symbol=snapshot.symbol,
+        benchmark_symbol=market_service.benchmark_symbol,
+    )
 
     return CompanyAnalysisResponse(
         symbol=snapshot.symbol,
@@ -96,4 +96,5 @@ async def get_company_analysis(
         citations=debate.citations,
         cache_status=debate.cache_status,
         model_used=debate.model_used,
+        forecast=forecast,
     )

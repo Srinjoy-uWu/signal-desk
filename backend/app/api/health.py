@@ -81,8 +81,8 @@ def get_status(
         llm_model_id=model_id,
         analysis_cache_entries=cache_stats.get("cached_entries", 0),
         known_limitations=[
-            "Stage 2: EOD market data (yfinance), Python quant, EvidencePack citations, and Bull/Bear/Quant + Judge (EN/HI) enabled.",
-            "News, regulatory filings, Forecast probability (Stage 3), Paper Portfolio (Stage 3), and Shock Lab (Stage 4) are not yet enabled.",
+            "Stage 3: EOD market data, Python quant, EvidencePack/Debate/Judge, 20-session Forecast, and Paper Portfolio enabled.",
+            "News, regulatory filings, and Shock Lab (Stage 4) are not yet enabled.",
             "Paper trading and educational research only.",
         ],
     )

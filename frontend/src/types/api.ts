@@ -67,6 +67,7 @@ export interface InstrumentSnapshot {
   fixture_label: string | null;
   error: string | null;
   metrics: QuantMetrics;
+  forecast: ForecastResult | null;
   bars: MarketBar[];
 }
 
@@ -161,10 +162,23 @@ export interface DebateResult {
   citations: CitationReport;
 }
 
-export interface ForecastPlaceholder {
-  status: string;
-  target: string;
-  note: string;
+export interface ForecastResult {
+  symbol: string;
+  benchmark_symbol: string;
+  horizon_sessions: number;
+  status: "calibrated" | "provisional" | "unavailable";
+  probability: number | null;
+  probability_pct: number | null;
+  label: string;
+  target_definition: string;
+  non_overlapping_sample_count: number;
+  empirical_beat_rate: number | null;
+  baseline_probability: number;
+  brier_score: number | null;
+  baseline_brier_score: number | null;
+  model_notes: string[];
+  limitations: string[];
+  python_owned: boolean;
 }
 
 export interface CompanyAnalysisResponse {
@@ -176,5 +190,67 @@ export interface CompanyAnalysisResponse {
   citations: CitationReport;
   cache_status: "hit" | "miss" | "unavailable";
   model_used: string | null;
-  forecast: ForecastPlaceholder;
+  forecast: ForecastResult;
+}
+
+export interface PortfolioConstraints {
+  max_single_position_weight: number;
+  max_sector_weight: number;
+  min_cash_weight: number;
+  max_stress_loss_pct: number;
+}
+
+export interface PaperHolding {
+  symbol: string;
+  name: string;
+  sector: string;
+  weight: number;
+  annualised_volatility_pct: number | null;
+  latest_close: number | null;
+  observed_market_date: string | null;
+  freshness_status: string;
+}
+
+export interface SectorExposure {
+  sector: string;
+  weight: number;
+  limit: number;
+  within_limit: boolean;
+  symbols: string[];
+}
+
+export interface StressScenarioResult {
+  name: string;
+  description: string;
+  estimated_loss_pct: number;
+  breaches_limit: boolean;
+}
+
+export interface StressScalingAudit {
+  triggered: boolean;
+  scenario_name: string;
+  pre_stress_weights: Record<string, number>;
+  post_stress_weights: Record<string, number>;
+  pre_stress_cash_weight: number;
+  post_stress_cash_weight: number;
+  pre_stress_loss: number;
+  post_stress_loss: number;
+  notes: string[];
+}
+
+export interface PaperPortfolioResponse {
+  paper_only: boolean;
+  disclaimer: string;
+  status: "ready" | "partial_data" | "cash_only_unavailable";
+  sizing_method: string;
+  holdings: PaperHolding[];
+  cash_weight: number;
+  sector_exposures: SectorExposure[];
+  constraints: PortfolioConstraints;
+  constraints_valid: boolean;
+  constraint_violations: string[];
+  stress_scenarios: StressScenarioResult[];
+  stress_audit: StressScalingAudit;
+  unavailable_symbols: string[];
+  generated_at_utc: string;
 }

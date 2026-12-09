@@ -1,7 +1,7 @@
 # SIGNAL DESK — Implementation Status
 
-**Last Updated:** 2026-12-09T23:21+05:30  
-**Current Stage:** Stage 2 complete; ready for Stage 3 (Forecast and risk)
+**Last Updated:** 2026-12-09T23:41+05:30  
+**Current Stage:** Stage 3 complete; ready for Stage 4 (Shock Lab and manipulation defense)
 
 ## Stage Checklist
 
@@ -37,10 +37,14 @@
     - `npm --prefix frontend run build` → `tsc -b && vite build` succeeded (`38` modules)
     - Live API probe: runtime discovery selected `gemini-3.8-flash`; live `generate_content` returned `503 UNAVAILABLE` (high demand) and the app returned an explicit `unavailable` state without fabricating a thesis
 
-- [ ] **Stage 3 — Forecast and risk**
-  - [ ] Implement Python `forecast.py` (20-trading-session beat-NIFTY probability, non-overlapping sample count, limitations)
-  - [ ] Implement Python `portfolio.py` (paper weights, `Financials` bucket for `HDFCBANK`/`ICICIBANK`/`SBIN`, stress scenario & forced cash scaling)
-  - [ ] Gate: Tests prove LLM cannot alter forecast probability or weights; constraint violations repair/scale to cash
+- [x] **Stage 3 — Forecast and risk**
+  - [x] Implemented Python `forecast.py` (`{X}% probability to beat NIFTY 50 over 4 weeks (20 trading sessions)`, non-overlapping 20-session windows, base-rate shrinkage, chronological Brier score, `provisional`/`calibrated` status & limitations)
+  - [x] Implemented Python `portfolio.py` (inverse-volatility sizing, `Financials` bucket for `HDFCBANK.NS`/`ICICIBANK.NS`/`SBIN.NS`, `validate_and_repair_allocation()`, stress scenarios, forced cash scaling with pre/post audit log)
+  - [x] Added `GET /api/portfolio`, replaced Stage 2 forecast placeholder in `GET /api/company/{symbol}/analysis` & `GET /api/companies`, and connected `CompanyPage`, `PortfolioPage`, and `OverviewPage`
+  - [x] **Gate verified:**
+    - `.\.venv\Scripts\python.exe -m pytest -v` → **32 passed in 2.79s** (all Stage 0, 1, 2, and 3 tests)
+    - `npm --prefix frontend run build` → `tsc -b && vite build` succeeded in `568ms` (`38` modules)
+    - Live API probe: `HDFCBANK.NS` forecast `37.0% probability to beat NIFTY 50 over 4 weeks (20 trading sessions)` (`calibrated`, `24` non-overlapping windows, Brier `0.2315` vs `0.25`); `GET /api/portfolio` `status: ready` across all 8 NSE tickers (`Financials: 0.3189`, `CASH: 0.2232`, stress scaling triggered `0.0874 -> 0.0799`)
 
 - [ ] **Stage 4 — Shock Lab and manipulation defense**
   - [ ] Implement `sanitization.py` (Unicode normalization, zero-width & HTML-comment stripping, EN/HI injection scan + audit log) applying to both **plain-text** and **PDF** inputs

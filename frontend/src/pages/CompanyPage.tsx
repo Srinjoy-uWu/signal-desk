@@ -16,7 +16,14 @@ interface CompanyPageProps {
 
 type TabKey = "debate" | "evidence" | "forecast";
 
-const STAGE1_SYMBOLS = ["HDFCBANK.NS", "^NSEI"];
+const STAGE1_SYMBOLS = [
+  "HDFCBANK.NS",
+  "ICICIBANK.NS",
+  "SBIN.NS",
+  "RELIANCE.NS",
+  "INFY.NS",
+  "^NSEI",
+];
 
 function fmtPct(val: number | null): string {
   if (val === null || Number.isNaN(val)) return "N/A";
@@ -250,7 +257,7 @@ export function CompanyPage({
                 className={`nav-btn ${tab === "forecast" ? "active" : ""}`}
                 onClick={() => setTab("forecast")}
               >
-                Forecast (Stage 3)
+                Forecast ({analysis.forecast.probability_pct !== null ? `${analysis.forecast.probability_pct.toFixed(1)}%` : analysis.forecast.status})
               </button>
             </div>
 
@@ -403,10 +410,77 @@ export function CompanyPage({
             )}
 
             {tab === "forecast" && (
-              <div className="card">
-                <h2>{analysis.forecast.target}</h2>
-                <div className="empty-state">
-                  {analysis.forecast.note} (Status: {analysis.forecast.status})
+              <div className="grid">
+                <div className="card">
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem" }}>
+                    <h2 style={{ margin: 0 }}>{analysis.forecast.label}</h2>
+                    <TrustBadge
+                      label={
+                        analysis.forecast.status === "calibrated"
+                          ? "fresh"
+                          : analysis.forecast.status === "provisional"
+                          ? "stale"
+                          : "unavailable"
+                      }
+                    />
+                  </div>
+                  <p className="muted" style={{ marginTop: "0.4rem" }}>
+                    {analysis.forecast.target_definition}
+                  </p>
+                  <ul className="status-list">
+                    <li className="status-item">
+                      <span>Forecast Status</span>
+                      <strong>{analysis.forecast.status}</strong>
+                    </li>
+                    <li className="status-item">
+                      <span>Non-Overlapping 20-Session Windows</span>
+                      <span>{analysis.forecast.non_overlapping_sample_count}</span>
+                    </li>
+                    <li className="status-item">
+                      <span>Empirical Beat Rate vs Baseline</span>
+                      <span>
+                        {analysis.forecast.empirical_beat_rate !== null
+                          ? `${(analysis.forecast.empirical_beat_rate * 100).toFixed(1)}%`
+                          : "N/A"}{" "}
+                        (baseline {(analysis.forecast.baseline_probability * 100).toFixed(0)}%)
+                      </span>
+                    </li>
+                    <li className="status-item">
+                      <span>Chronological Brier Score (Model vs Baseline)</span>
+                      <span>
+                        {analysis.forecast.brier_score !== null
+                          ? `${analysis.forecast.brier_score.toFixed(4)} vs ${analysis.forecast.baseline_brier_score?.toFixed(4)}`
+                          : "N/A (< 5 non-overlapping windows)"}
+                      </span>
+                    </li>
+                    <li className="status-item">
+                      <span>Numeric Authority</span>
+                      <span>Python-owned (LLM cannot override)</span>
+                    </li>
+                  </ul>
+                </div>
+
+                <div className="card">
+                  <h2>Model Notes &amp; Limitations</h2>
+                  {analysis.forecast.model_notes.length > 0 && (
+                    <ul>
+                      {analysis.forecast.model_notes.map((n) => (
+                        <li key={n} className="muted">
+                          {n}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  <strong style={{ display: "block", marginTop: "0.5rem" }}>
+                    Disclosed Limitations
+                  </strong>
+                  <ul>
+                    {analysis.forecast.limitations.map((lim) => (
+                      <li key={lim} className="muted">
+                        {lim}
+                      </li>
+                    ))}
+                  </ul>
                 </div>
               </div>
             )}

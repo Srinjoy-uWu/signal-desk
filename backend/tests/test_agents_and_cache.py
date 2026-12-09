@@ -273,7 +273,8 @@ def test_analysis_api_endpoint_with_mock_services(tmp_path: Path) -> None:
     assert body["symbol"] == "HDFCBANK.NS"
     assert body["debate"]["status"] == "available"
     assert body["model_used"] == "gemini-2.5-flash"
-    assert body["forecast"]["status"] == "not_implemented_stage_3"
+    assert body["forecast"]["python_owned"] is True
+    assert body["forecast"]["status"] == "unavailable"
     assert body["citations"]["supported_claim_count"] == 4
 
 
@@ -286,11 +287,11 @@ async def test_gemini_503_retries_and_falls_back_to_next_discovered_model(monkey
 
     fake_models = [
         SimpleNamespace(name="models/gemini-3.8-flash", supported_actions=["generateContent"]),
-        SimpleNamespace(name="models/gemini-2.5-flash", supported_actions=["generateContent"]),
+        SimpleNamespace(name="models/gemini-3.6-flash", supported_actions=["generateContent"]),
     ]
     assert select_flash_models_from_list(fake_models) == [
         "gemini-3.8-flash",
-        "gemini-2.5-flash",
+        "gemini-3.6-flash",
     ]
 
     calls: list[str] = []
@@ -322,9 +323,9 @@ async def test_gemini_503_retries_and_falls_back_to_next_discovered_model(monkey
         response_schema=AnalystArgument,
     )
     assert res.stance_summary == "Fallback succeeded"
-    assert provider.selected_model_id == "gemini-2.5-flash"
-    # 2 attempts on gemini-3.8-flash (initial + 1 retry) + 1 success on gemini-2.5-flash
-    assert calls == ["gemini-3.8-flash", "gemini-3.8-flash", "gemini-2.5-flash"]
+    assert provider.selected_model_id == "gemini-3.6-flash"
+    # 2 attempts on gemini-3.8-flash (initial + 1 retry) + 1 success on gemini-3.6-flash
+    assert calls == ["gemini-3.8-flash", "gemini-3.8-flash", "gemini-3.6-flash"]
 
 
 @pytest.mark.anyio
@@ -332,12 +333,13 @@ async def test_gemini_429_falls_back_to_next_discovered_model() -> None:
     fake_models = [
         SimpleNamespace(name="models/gemini-3.8-flash", supported_actions=["generateContent"]),
         SimpleNamespace(name="models/gemini-3.5-flash-lite", supported_actions=["generateContent"]),
+        SimpleNamespace(name="models/gemini-3.1-flash-lite", supported_actions=["generateContent"]),
         SimpleNamespace(name="models/gemini-2.5-flash-lite", supported_actions=["generateContent"]),
     ]
-    # Flash-Lite models are preferred first
+    # 3.x Flash-Lite models are preferred first, and legacy 2.5 is excluded when 3.x exists
     assert select_flash_models_from_list(fake_models) == [
         "gemini-3.5-flash-lite",
-        "gemini-2.5-flash-lite",
+        "gemini-3.1-flash-lite",
         "gemini-3.8-flash",
     ]
 
@@ -370,6 +372,57 @@ async def test_gemini_429_falls_back_to_next_discovered_model() -> None:
         response_schema=AnalystArgument,
     )
     assert res.stance_summary == "429 fallback succeeded"
-    assert provider.selected_model_id == "gemini-2.5-flash-lite"
+    assert provider.selected_model_id == "gemini-3.1-flash-lite"
     # Immediate fallback on 429 without retry on the same exhausted model
-    assert calls == ["gemini-3.5-flash-lite", "gemini-2.5-flash-lite"]
+    assert calls == ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]
+
+
+@pytest.mark.anyio
+async def test_gemini_404_retires_model_and_falls_back_to_next_candidate() -> None:
+    fake_models = [
+        SimpleNamespace(name="models/gemini-3.5-flash-lite", supported_actions=["generateContent"]),
+        SimpleNamespace(name="models/gemini-3.1-flash-lite", supported_actions=["generateContent"]),
+    ]
+    calls: list[str] = []
+
+    async def _fake_generate_content(*, model: str, contents: str, config):
+        calls.append(model)
+        if model == "gemini-3.5-flash-lite":
+            raise RuntimeError("404 NOT_FOUND: model is no longer available")
+        payload = AnalystArgument(
+            role="bear",
+            stance_summary="404 fallback succeeded",
+            claims=[],
+            key_risks=[],
+            assumptions=[],
+        ).model_dump_json()
+        return SimpleNamespace(text=payload)
+
+    fake_client = SimpleNamespace(
+        models=SimpleNamespace(list=lambda: fake_models),
+        aio=SimpleNamespace(models=SimpleNamespace(generate_content=_fake_generate_content)),
+    )
+
+    provider = GeminiProvider(api_key="dummy-test-key-not-real")
+    provider._client = fake_client
+
+    res1 = await provider.generate_structured(
+        system_instruction="test",
+        user_prompt="test",
+        response_schema=AnalystArgument,
+    )
+    assert res1.stance_summary == "404 fallback succeeded"
+    assert provider.selected_model_id == "gemini-3.1-flash-lite"
+
+    # Second call must skip the retired 404 model directly
+    res2 = await provider.generate_structured(
+        system_instruction="test",
+        user_prompt="test",
+        response_schema=AnalystArgument,
+    )
+    assert res2.stance_summary == "404 fallback succeeded"
+    assert calls == [
+        "gemini-3.5-flash-lite",
+        "gemini-3.1-flash-lite",
+        "gemini-3.1-flash-lite",
+    ]

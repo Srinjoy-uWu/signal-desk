@@ -19,6 +19,13 @@ NSE_CLOSE_CUTOFF = time(15, 35)
 
 INSTRUMENT_NAMES: dict[str, str] = {
     "HDFCBANK.NS": "HDFC Bank Ltd",
+    "ICICIBANK.NS": "ICICI Bank Ltd",
+    "SBIN.NS": "State Bank of India",
+    "RELIANCE.NS": "Reliance Industries Ltd",
+    "INFY.NS": "Infosys Ltd",
+    "TCS.NS": "Tata Consultancy Services Ltd",
+    "LT.NS": "Larsen & Toubro Ltd",
+    "ITC.NS": "ITC Ltd",
     "^NSEI": "NIFTY 50 Index",
 }
 

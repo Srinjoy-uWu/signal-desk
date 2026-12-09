@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
+from backend.app.adapters.market.yfinance_adapter import INSTRUMENT_NAMES
 from backend.app.services.market_service import (
     InstrumentSnapshot,
     MarketOverviewResponse,
@@ -30,10 +31,10 @@ def get_company_market(
     service: MarketService = Depends(get_market_service),
 ) -> InstrumentSnapshot:
     """Return historical EOD bars, provenance, and quant metrics for one instrument."""
-    if symbol not in service.instruments:
+    if symbol not in INSTRUMENT_NAMES and symbol not in service.instruments:
         raise HTTPException(
             status_code=404,
-            detail=f"Symbol '{symbol}' is not in the Stage 1 universe: {list(service.instruments)}",
+            detail=f"Symbol '{symbol}' is not in the supported universe: {list(INSTRUMENT_NAMES)}",
         )
     return service.get_instrument_snapshot(symbol, force_refresh=refresh)
 

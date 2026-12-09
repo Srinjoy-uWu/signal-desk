@@ -18,6 +18,7 @@ from backend.app.adapters.market.yfinance_adapter import (
 )
 from backend.app.core.cache import MarketDataCache
 from backend.app.core.config import get_settings
+from backend.app.services.forecast import ForecastResult, compute_forecast
 from backend.app.services.quant import QuantMetrics, compute_quant_metrics
 
 
@@ -39,6 +40,7 @@ class InstrumentSnapshot(BaseModel):
     fixture_label: str | None
     error: str | None
     metrics: QuantMetrics
+    forecast: ForecastResult | None = None
     bars: list[MarketBar] = Field(default_factory=list)
 
 
@@ -126,6 +128,12 @@ class MarketService:
             benchmark_bars=bench_bars,
             benchmark_symbol=self.benchmark_symbol,
         )
+        forecast = compute_forecast(
+            series.bars,
+            bench_bars,
+            symbol=series.symbol,
+            benchmark_symbol=self.benchmark_symbol,
+        )
         return InstrumentSnapshot(
             provider=series.provider,
             symbol=series.symbol,
@@ -142,6 +150,7 @@ class MarketService:
             fixture_label=series.fixture_label,
             error=series.error,
             metrics=metrics,
+            forecast=forecast,
             bars=series.bars,
         )
 
@@ -165,6 +174,12 @@ class MarketService:
                 benchmark_bars=bench_bars,
                 benchmark_symbol=self.benchmark_symbol,
             )
+            forecast = compute_forecast(
+                series.bars,
+                bench_bars,
+                symbol=series.symbol,
+                benchmark_symbol=self.benchmark_symbol,
+            )
             snapshots.append(
                 InstrumentSnapshot(
                     provider=series.provider,
@@ -182,6 +197,7 @@ class MarketService:
                     fixture_label=series.fixture_label,
                     error=series.error,
                     metrics=metrics,
+                    forecast=forecast,
                     bars=series.bars,
                 )
             )

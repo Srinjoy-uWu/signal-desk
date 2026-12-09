@@ -3,6 +3,7 @@ import type {
   HealthResponse,
   InstrumentSnapshot,
   MarketOverviewResponse,
+  PaperPortfolioResponse,
   StatusResponse,
 } from "../types/api";
 
@@ -53,4 +54,11 @@ export function getCompanyAnalysis(
   return fetchJson<CompanyAnalysisResponse>(
     `/api/company/${encodeURIComponent(symbol)}/analysis${qs}`
   );
+}
+
+export function getPaperPortfolio(
+  refresh = false
+): Promise<PaperPortfolioResponse> {
+  const qs = refresh ? "?refresh=true" : "";
+  return fetchJson<PaperPortfolioResponse>(`/api/portfolio${qs}`);
 }

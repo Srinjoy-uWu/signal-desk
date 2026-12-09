@@ -77,6 +77,13 @@ def select_flash_models_from_list(
         is_stable = 1 if ("preview" not in lower and "exp" not in lower) else 0
         candidates.append(((is_lite, is_stable, nums), model_id))
 
+    if any(item[0][2][0] >= 3 for item in candidates):
+        candidates = [
+            item
+            for item in candidates
+            if item[0][2][0] >= 3 and "2.5" not in item[1].lower()
+        ]
+
     if not candidates:
         raise LLMUnavailableError(
             "No supported versioned Flash model with generateContent found via runtime discovery."
@@ -111,6 +118,7 @@ class GeminiProvider:
         self._api_key = cleaned or None
         self._client: genai.Client | None = None
         self._candidate_models: list[str] = []
+        self._retired_models: set[str] = set()
         self.selected_model_id: str | None = None
         self.last_error: str | None = None
 
@@ -163,6 +171,11 @@ class GeminiProvider:
         text = str(exc).lower()
         return "429" in text or "quota" in text or "resource_exhausted" in text
 
+    @staticmethod
+    def _is_404_not_found(exc: Exception) -> bool:
+        text = str(exc).lower()
+        return "404" in text or "not_found" in text or "no longer available" in text
+
     async def generate_structured(
         self,
         *,
@@ -170,8 +183,10 @@ class GeminiProvider:
         user_prompt: str,
         response_schema: type[T],
     ) -> T:
-        """Call client.aio.models.generate_content with 429/503 fallback across discovered models."""
-        candidates = self.discover_models()
+        """Call client.aio.models.generate_content with 404/429/503 fallback across discovered models."""
+        candidates = [
+            m for m in self.discover_models() if m not in self._retired_models
+        ]
         if self.selected_model_id and self.selected_model_id in candidates:
             ordered_models = [self.selected_model_id] + [
                 m for m in candidates if m != self.selected_model_id
@@ -218,6 +233,11 @@ class GeminiProvider:
                     last_exc = exc
                     msg = f"Gemini generate_content failed ({model_id}): {exc}"
                     self.last_error = msg
+                    if self._is_404_not_found(exc):
+                        self._retired_models.add(model_id)
+                        if self.selected_model_id == model_id:
+                            self.selected_model_id = None
+                        break
                     if self._is_429_quota(exc):
                         saw_quota = True
                         break

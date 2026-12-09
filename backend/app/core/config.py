@@ -27,6 +27,22 @@ class Settings(BaseSettings):
     market_history_period: str = "2y"
     benchmark_symbol: str = "^NSEI"
     initial_instruments: tuple[str, ...] = ("HDFCBANK.NS", "^NSEI")
+    portfolio_watchlist: tuple[str, ...] = (
+        "HDFCBANK.NS",
+        "ICICIBANK.NS",
+        "SBIN.NS",
+        "RELIANCE.NS",
+        "INFY.NS",
+        "TCS.NS",
+        "LT.NS",
+        "ITC.NS",
+    )
+
+    # Risk-managed paper portfolio constraints (Stage 3)
+    max_single_position_weight: float = 0.25
+    max_sector_weight: float = 0.35
+    min_cash_weight: float = 0.15
+    max_stress_loss_pct: float = 0.08
 
     model_config = SettingsConfigDict(
         env_file=".env",
