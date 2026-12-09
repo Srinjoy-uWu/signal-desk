@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+import random
 import re
 from typing import TypeVar
 from google import genai
@@ -43,8 +45,10 @@ _DISALLOWED_MODEL_KEYWORDS = (
 )
 
 
-def select_flash_model_from_list(models: list[object]) -> str:
-    """Select a supported, versioned Flash model from google-genai models.list()."""
+def select_flash_models_from_list(
+    models: list[object], *, max_candidates: int = 4
+) -> list[str]:
+    """Select up to max_candidates supported, versioned Flash/Flash-Lite models."""
     candidates: list[tuple[tuple[int, ...], str]] = []
 
     for m in models:
@@ -79,7 +83,20 @@ def select_flash_model_from_list(models: list[object]) -> str:
         )
 
     candidates.sort(key=lambda item: item[0], reverse=True)
-    return candidates[0][1]
+    seen: set[str] = set()
+    ordered: list[str] = []
+    for _, model_id in candidates:
+        if model_id not in seen:
+            seen.add(model_id)
+            ordered.append(model_id)
+            if len(ordered) >= max_candidates:
+                break
+    return ordered
+
+
+def select_flash_model_from_list(models: list[object]) -> str:
+    """Select the top supported, versioned Flash model from google-genai models.list()."""
+    return select_flash_models_from_list(models, max_candidates=1)[0]
 
 
 class GeminiProvider:
@@ -93,6 +110,7 @@ class GeminiProvider:
             cleaned = ""
         self._api_key = cleaned or None
         self._client: genai.Client | None = None
+        self._candidate_models: list[str] = []
         self.selected_model_id: str | None = None
         self.last_error: str | None = None
 
@@ -107,17 +125,18 @@ class GeminiProvider:
             self._client = genai.Client(api_key=self._api_key)
         return self._client
 
-    def discover_model(self) -> str:
-        """Discover a supported Flash model via client.models.list()."""
-        if self.selected_model_id:
-            return self.selected_model_id
+    def discover_models(self) -> list[str]:
+        """Discover up to 4 supported Flash/Flash-Lite models via client.models.list()."""
+        if self._candidate_models:
+            return list(self._candidate_models)
         client = self._get_client()
         try:
             models = list(client.models.list())
-            model_id = select_flash_model_from_list(models)
-            self.selected_model_id = model_id
+            ordered = select_flash_models_from_list(models, max_candidates=4)
+            self._candidate_models = ordered
+            self.selected_model_id = ordered[0]
             self.last_error = None
-            return model_id
+            return list(ordered)
         except LLMUnavailableError as exc:
             self.last_error = str(exc)
             raise
@@ -128,6 +147,17 @@ class GeminiProvider:
                 raise LLMQuotaError(msg) from exc
             raise LLMUnavailableError(msg) from exc
 
+    def discover_model(self) -> str:
+        """Discover and return the primary supported Flash model."""
+        if self.selected_model_id:
+            return self.selected_model_id
+        return self.discover_models()[0]
+
+    @staticmethod
+    def _is_503_unavailable(exc: Exception) -> bool:
+        text = str(exc).lower()
+        return "503" in text or "unavailable" in text or "high demand" in text
+
     async def generate_structured(
         self,
         *,
@@ -135,36 +165,63 @@ class GeminiProvider:
         user_prompt: str,
         response_schema: type[T],
     ) -> T:
-        """Call client.aio.models.generate_content with strict JSON schema output."""
-        model_id = self.discover_model()
+        """Call client.aio.models.generate_content with 503 retry & model fallback."""
+        candidates = self.discover_models()
+        if self.selected_model_id and self.selected_model_id in candidates:
+            ordered_models = [self.selected_model_id] + [
+                m for m in candidates if m != self.selected_model_id
+            ]
+        else:
+            ordered_models = candidates
+
         client = self._get_client()
         cleaned_schema = _strip_additional_properties(response_schema.model_json_schema())
-        try:
-            response = await client.aio.models.generate_content(
-                model=model_id,
-                contents=user_prompt,
-                config=types.GenerateContentConfig(
-                    system_instruction=system_instruction,
-                    response_mime_type="application/json",
-                    response_schema=cleaned_schema,
-                    temperature=0.2,
-                ),
-            )
-        except Exception as exc:
-            msg = f"Gemini generate_content failed ({model_id}): {exc}"
-            self.last_error = msg
-            lower = str(exc).lower()
-            if "429" in lower or "quota" in lower or "resource_exhausted" in lower or "rate" in lower:
-                raise LLMQuotaError(msg) from exc
-            raise LLMUnavailableError(msg) from exc
+        last_exc: Exception | None = None
 
-        raw_text = getattr(response, "text", None)
-        if not raw_text:
-            raise LLMResponseError(f"Gemini ({model_id}) returned an empty response.")
+        for model_id in ordered_models:
+            for attempt in range(2):
+                try:
+                    response = await client.aio.models.generate_content(
+                        model=model_id,
+                        contents=user_prompt,
+                        config=types.GenerateContentConfig(
+                            system_instruction=system_instruction,
+                            response_mime_type="application/json",
+                            response_schema=cleaned_schema,
+                            temperature=0.2,
+                        ),
+                    )
+                    raw_text = getattr(response, "text", None)
+                    if not raw_text:
+                        raise LLMResponseError(
+                            f"Gemini ({model_id}) returned an empty response."
+                        )
+                    try:
+                        parsed = response_schema.model_validate_json(raw_text)
+                    except ValidationError as exc:
+                        raise LLMResponseError(
+                            f"Gemini ({model_id}) output failed strict schema validation: {exc}"
+                        ) from exc
 
-        try:
-            return response_schema.model_validate_json(raw_text)
-        except ValidationError as exc:
-            raise LLMResponseError(
-                f"Gemini ({model_id}) output failed strict schema validation: {exc}"
-            ) from exc
+                    self.selected_model_id = model_id
+                    self.last_error = None
+                    return parsed
+                except LLMResponseError:
+                    raise
+                except Exception as exc:
+                    last_exc = exc
+                    msg = f"Gemini generate_content failed ({model_id}): {exc}"
+                    self.last_error = msg
+                    lower = str(exc).lower()
+                    if "429" in lower or "quota" in lower or "resource_exhausted" in lower:
+                        raise LLMQuotaError(msg) from exc
+                    if self._is_503_unavailable(exc):
+                        if attempt == 0:
+                            await asyncio.sleep(random.uniform(1.0, 2.0))
+                            continue
+                        break
+                    raise LLMUnavailableError(msg) from exc
+
+        raise LLMUnavailableError(
+            f"All discovered Gemini Flash models failed ({ordered_models}): {last_exc}"
+        )

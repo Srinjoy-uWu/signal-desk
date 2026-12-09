@@ -10,7 +10,11 @@ import pytest
 from pydantic import ValidationError
 
 from backend.app.adapters.llm.base import LLMQuotaError
-from backend.app.adapters.llm.gemini_provider import select_flash_model_from_list
+from backend.app.adapters.llm.gemini_provider import (
+    GeminiProvider,
+    select_flash_model_from_list,
+    select_flash_models_from_list,
+)
 from backend.app.adapters.market.base import MarketBar, MarketSeries
 from backend.app.api.analysis import get_debate_orchestrator
 from backend.app.core.cache import MarketDataCache
@@ -271,3 +275,55 @@ def test_analysis_api_endpoint_with_mock_services(tmp_path: Path) -> None:
     assert body["model_used"] == "gemini-2.5-flash"
     assert body["forecast"]["status"] == "not_implemented_stage_3"
     assert body["citations"]["supported_claim_count"] == 4
+
+
+@pytest.mark.anyio
+async def test_gemini_503_retries_and_falls_back_to_next_discovered_model(monkeypatch) -> None:
+    async def _no_sleep(_sec: float) -> None:
+        return None
+
+    monkeypatch.setattr("backend.app.adapters.llm.gemini_provider.asyncio.sleep", _no_sleep)
+
+    fake_models = [
+        SimpleNamespace(name="models/gemini-3.8-flash", supported_actions=["generateContent"]),
+        SimpleNamespace(name="models/gemini-2.5-flash", supported_actions=["generateContent"]),
+        SimpleNamespace(name="models/gemini-2.5-flash-lite", supported_actions=["generateContent"]),
+    ]
+    assert select_flash_models_from_list(fake_models) == [
+        "gemini-3.8-flash",
+        "gemini-2.5-flash",
+        "gemini-2.5-flash-lite",
+    ]
+
+    calls: list[str] = []
+
+    async def _fake_generate_content(*, model: str, contents: str, config):
+        calls.append(model)
+        if model == "gemini-3.8-flash":
+            raise RuntimeError("503 UNAVAILABLE: high demand")
+        payload = AnalystArgument(
+            role="bull",
+            stance_summary="Fallback succeeded",
+            claims=[],
+            key_risks=[],
+            assumptions=[],
+        ).model_dump_json()
+        return SimpleNamespace(text=payload)
+
+    fake_client = SimpleNamespace(
+        models=SimpleNamespace(list=lambda: fake_models),
+        aio=SimpleNamespace(models=SimpleNamespace(generate_content=_fake_generate_content)),
+    )
+
+    provider = GeminiProvider(api_key="dummy-test-key-not-real")
+    provider._client = fake_client
+
+    res = await provider.generate_structured(
+        system_instruction="test",
+        user_prompt="test",
+        response_schema=AnalystArgument,
+    )
+    assert res.stance_summary == "Fallback succeeded"
+    assert provider.selected_model_id == "gemini-2.5-flash"
+    # 2 attempts on gemini-3.8-flash (initial + 1 retry) + 1 success on gemini-2.5-flash
+    assert calls == ["gemini-3.8-flash", "gemini-3.8-flash", "gemini-2.5-flash"]
