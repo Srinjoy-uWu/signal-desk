@@ -46,10 +46,10 @@ _DISALLOWED_MODEL_KEYWORDS = (
 
 
 def select_flash_models_from_list(
-    models: list[object], *, max_candidates: int = 4
+    models: list[object], *, max_candidates: int = 6
 ) -> list[str]:
-    """Select up to max_candidates supported, versioned Flash/Flash-Lite models."""
-    candidates: list[tuple[tuple[int, ...], str]] = []
+    """Select up to max_candidates supported Flash-Lite (preferred) and Flash models."""
+    candidates: list[tuple[tuple[int, int, tuple[int, ...]], str]] = []
 
     for m in models:
         raw_name = getattr(m, "name", None) or ""
@@ -69,13 +69,13 @@ def select_flash_models_from_list(
         if actions and not any("generatecontent" in str(a).lower() for a in actions):
             continue
 
-        # Prefer explicit versioned flash models (e.g., gemini-2.5-flash, gemini-2.0-flash)
+        # Prefer explicit versioned models; prefer flash-lite first for higher Free Tier RPD quota
         nums = tuple(int(x) for x in re.findall(r"\d+", lower))
         if not nums:
             continue
-        # Deprioritize -lite/-exp/-preview slightly relative to main versioned flash of same gen
-        penalty = 0 if ("lite" not in lower and "preview" not in lower and "exp" not in lower) else -1
-        candidates.append((nums + (penalty,), model_id))
+        is_lite = 1 if "lite" in lower else 0
+        is_stable = 1 if ("preview" not in lower and "exp" not in lower) else 0
+        candidates.append(((is_lite, is_stable, nums), model_id))
 
     if not candidates:
         raise LLMUnavailableError(
@@ -126,13 +126,13 @@ class GeminiProvider:
         return self._client
 
     def discover_models(self) -> list[str]:
-        """Discover up to 4 supported Flash/Flash-Lite models via client.models.list()."""
+        """Discover up to 6 supported Flash-Lite/Flash models via client.models.list()."""
         if self._candidate_models:
             return list(self._candidate_models)
         client = self._get_client()
         try:
             models = list(client.models.list())
-            ordered = select_flash_models_from_list(models, max_candidates=4)
+            ordered = select_flash_models_from_list(models, max_candidates=6)
             self._candidate_models = ordered
             self.selected_model_id = ordered[0]
             self.last_error = None
@@ -158,6 +158,11 @@ class GeminiProvider:
         text = str(exc).lower()
         return "503" in text or "unavailable" in text or "high demand" in text
 
+    @staticmethod
+    def _is_429_quota(exc: Exception) -> bool:
+        text = str(exc).lower()
+        return "429" in text or "quota" in text or "resource_exhausted" in text
+
     async def generate_structured(
         self,
         *,
@@ -165,7 +170,7 @@ class GeminiProvider:
         user_prompt: str,
         response_schema: type[T],
     ) -> T:
-        """Call client.aio.models.generate_content with 503 retry & model fallback."""
+        """Call client.aio.models.generate_content with 429/503 fallback across discovered models."""
         candidates = self.discover_models()
         if self.selected_model_id and self.selected_model_id in candidates:
             ordered_models = [self.selected_model_id] + [
@@ -177,6 +182,7 @@ class GeminiProvider:
         client = self._get_client()
         cleaned_schema = _strip_additional_properties(response_schema.model_json_schema())
         last_exc: Exception | None = None
+        saw_quota = False
 
         for model_id in ordered_models:
             for attempt in range(2):
@@ -212,16 +218,17 @@ class GeminiProvider:
                     last_exc = exc
                     msg = f"Gemini generate_content failed ({model_id}): {exc}"
                     self.last_error = msg
-                    lower = str(exc).lower()
-                    if "429" in lower or "quota" in lower or "resource_exhausted" in lower:
-                        raise LLMQuotaError(msg) from exc
+                    if self._is_429_quota(exc):
+                        saw_quota = True
+                        break
                     if self._is_503_unavailable(exc):
                         if attempt == 0:
-                            await asyncio.sleep(random.uniform(1.0, 2.0))
+                            await asyncio.sleep(1.0)
                             continue
                         break
                     raise LLMUnavailableError(msg) from exc
 
-        raise LLMUnavailableError(
-            f"All discovered Gemini Flash models failed ({ordered_models}): {last_exc}"
-        )
+        err_msg = f"All discovered Gemini Flash models failed ({ordered_models}): {last_exc}"
+        if saw_quota:
+            raise LLMQuotaError(err_msg)
+        raise LLMUnavailableError(err_msg)

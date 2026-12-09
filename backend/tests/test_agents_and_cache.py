@@ -287,12 +287,10 @@ async def test_gemini_503_retries_and_falls_back_to_next_discovered_model(monkey
     fake_models = [
         SimpleNamespace(name="models/gemini-3.8-flash", supported_actions=["generateContent"]),
         SimpleNamespace(name="models/gemini-2.5-flash", supported_actions=["generateContent"]),
-        SimpleNamespace(name="models/gemini-2.5-flash-lite", supported_actions=["generateContent"]),
     ]
     assert select_flash_models_from_list(fake_models) == [
         "gemini-3.8-flash",
         "gemini-2.5-flash",
-        "gemini-2.5-flash-lite",
     ]
 
     calls: list[str] = []
@@ -327,3 +325,51 @@ async def test_gemini_503_retries_and_falls_back_to_next_discovered_model(monkey
     assert provider.selected_model_id == "gemini-2.5-flash"
     # 2 attempts on gemini-3.8-flash (initial + 1 retry) + 1 success on gemini-2.5-flash
     assert calls == ["gemini-3.8-flash", "gemini-3.8-flash", "gemini-2.5-flash"]
+
+
+@pytest.mark.anyio
+async def test_gemini_429_falls_back_to_next_discovered_model() -> None:
+    fake_models = [
+        SimpleNamespace(name="models/gemini-3.8-flash", supported_actions=["generateContent"]),
+        SimpleNamespace(name="models/gemini-3.5-flash-lite", supported_actions=["generateContent"]),
+        SimpleNamespace(name="models/gemini-2.5-flash-lite", supported_actions=["generateContent"]),
+    ]
+    # Flash-Lite models are preferred first
+    assert select_flash_models_from_list(fake_models) == [
+        "gemini-3.5-flash-lite",
+        "gemini-2.5-flash-lite",
+        "gemini-3.8-flash",
+    ]
+
+    calls: list[str] = []
+
+    async def _fake_generate_content(*, model: str, contents: str, config):
+        calls.append(model)
+        if model == "gemini-3.5-flash-lite":
+            raise RuntimeError("429 RESOURCE_EXHAUSTED: Free tier limit exceeded")
+        payload = AnalystArgument(
+            role="quant",
+            stance_summary="429 fallback succeeded",
+            claims=[],
+            key_risks=[],
+            assumptions=[],
+        ).model_dump_json()
+        return SimpleNamespace(text=payload)
+
+    fake_client = SimpleNamespace(
+        models=SimpleNamespace(list=lambda: fake_models),
+        aio=SimpleNamespace(models=SimpleNamespace(generate_content=_fake_generate_content)),
+    )
+
+    provider = GeminiProvider(api_key="dummy-test-key-not-real")
+    provider._client = fake_client
+
+    res = await provider.generate_structured(
+        system_instruction="test",
+        user_prompt="test",
+        response_schema=AnalystArgument,
+    )
+    assert res.stance_summary == "429 fallback succeeded"
+    assert provider.selected_model_id == "gemini-2.5-flash-lite"
+    # Immediate fallback on 429 without retry on the same exhausted model
+    assert calls == ["gemini-3.5-flash-lite", "gemini-2.5-flash-lite"]
