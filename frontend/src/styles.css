@@ -11,10 +11,16 @@
   --warn-text: #78350f;
   --ok-bg: #dcfce7;
   --ok-text: #166534;
+  --rose-bg: #ffe4e6;
+  --rose-text: #9f1239;
   --emerald: #059669;
   --rose: #e11d48;
   --blue: #2563eb;
   --gold: #d97706;
+  --radius-card: 12px;
+  --radius-control: 8px;
+  --radius-pill: 999px;
+  --shadow-card: 0 1px 3px rgba(15, 23, 42, 0.05), 0 1px 2px rgba(15, 23, 42, 0.03);
   font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
 
@@ -31,7 +37,8 @@ body {
 
 .num,
 td,
-strong {
+strong,
+.tabular {
   font-variant-numeric: tabular-nums;
 }
 
@@ -84,12 +91,12 @@ strong {
 .nav-btn {
   background: transparent;
   border: 1px solid transparent;
-  border-radius: 6px;
-  padding: 0.4rem 0.75rem;
+  border-radius: var(--radius-control);
+  padding: 0.42rem 0.8rem;
   font-size: 0.88rem;
   color: var(--muted);
   cursor: pointer;
-  transition: background 0.15s ease, color 0.15s ease;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
 }
 
 .nav-btn:hover:not(:disabled) {
@@ -109,14 +116,35 @@ strong {
   font-weight: 600;
 }
 
+.btn-outline {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  padding: 0.42rem 0.8rem;
+  font-size: 0.86rem;
+  color: var(--text);
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.btn-outline:hover:not(:disabled) {
+  background: var(--bg);
+  border-color: #cbd5e1;
+}
+
 .container {
-  max-width: 1160px;
+  max-width: 1180px;
   margin: 1.5rem auto;
-  padding: 0 1.25rem 2.5rem;
+  padding: 0 1.25rem 2.75rem;
 }
 
 .page-header {
   margin-bottom: 1.25rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 0.75rem 1rem;
 }
 
 .page-header h1 {
@@ -146,15 +174,25 @@ strong {
 .card {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 1.05rem 1.2rem;
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+  border-radius: var(--radius-card);
+  padding: 1.25rem;
+  box-shadow: var(--shadow-card);
   min-width: 0;
 }
 
 .card h2 {
   margin: 0 0 0.5rem 0;
   font-size: 1.02rem;
+}
+
+.clickable-card {
+  cursor: pointer;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.clickable-card:hover {
+  border-color: #c7d2fe;
+  box-shadow: 0 3px 10px rgba(55, 48, 163, 0.08);
 }
 
 .analyst-card.bull {
@@ -182,7 +220,7 @@ strong {
 
 .empty-state {
   border: 1px dashed var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   padding: 1rem;
   background: #fafbfd;
   color: var(--muted);
@@ -193,8 +231,8 @@ strong {
   display: inline-block;
   font-size: 0.74rem;
   font-weight: 600;
-  padding: 0.16rem 0.55rem;
-  border-radius: 999px;
+  padding: 0.18rem 0.6rem;
+  border-radius: var(--radius-pill);
   background: #eef2f7;
   color: #334155;
 }
@@ -202,6 +240,54 @@ strong {
 .badge-ok {
   background: var(--ok-bg);
   color: var(--ok-text);
+}
+
+.badge-warn {
+  background: var(--warn-bg);
+  color: var(--warn-text);
+}
+
+.badge-rose {
+  background: var(--rose-bg);
+  color: var(--rose-text);
+}
+
+.chip-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.22rem 0.65rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  background: #f8fafc;
+  color: var(--text);
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.chip-btn:hover {
+  background: var(--accent-soft);
+  border-color: #c7d2fe;
+}
+
+.chip-btn.active {
+  background: var(--accent-soft);
+  border-color: #a5b4fc;
+  color: var(--accent);
+}
+
+.chip-btn.warn {
+  background: var(--warn-bg);
+  border-color: #fcd34d;
+  color: var(--warn-text);
+}
+
+.chip-btn.rose {
+  background: var(--rose-bg);
+  border-color: #fda4af;
+  color: var(--rose-text);
 }
 
 .status-list {
@@ -242,14 +328,14 @@ strong {
   width: 100%;
   height: 10px;
   background: #e2e8f0;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   overflow: hidden;
   position: relative;
 }
 
 .meter-fill {
   height: 100%;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--accent);
   transition: width 0.3s ease;
 }
@@ -262,8 +348,99 @@ strong {
   background: var(--gold);
 }
 
+/* Carousel Deck Controls */
+.deck-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.deck-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.deck-dots {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-top: 0.85rem;
+}
+
+.deck-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-pill);
+  border: none;
+  padding: 0;
+  background: #cbd5e1;
+  cursor: pointer;
+  transition: width 0.18s ease, background 0.18s ease;
+}
+
+.deck-dot.active {
+  width: 22px;
+  background: var(--accent);
+}
+
+.deck-price-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  margin: 0.75rem 0 0.35rem;
+}
+
+.deck-price {
+  font-size: 1.65rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.expander-hint {
+  margin-top: 0.65rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+/* Portfolio Customizer */
+.slider-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 0.85rem;
+  margin-top: 0.75rem;
+}
+
+.slider-row {
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.85rem;
+}
+
+.slider-row input[type="range"] {
+  width: 100%;
+  accent-color: var(--accent);
+}
+
+.input-control {
+  padding: 0.45rem 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  font-size: 0.9rem;
+  background: var(--surface);
+  color: var(--text);
+}
+
 .skeleton-box {
-  border-radius: 6px;
+  border-radius: var(--radius-control);
   background: linear-gradient(90deg, #e2e8f0 25%, #f1f5f9 50%, #e2e8f0 75%);
   background-size: 200% 100%;
   animation: shimmer 1.4s infinite linear;

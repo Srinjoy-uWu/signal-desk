@@ -1,13 +1,38 @@
 import { useEffect, useState } from "react";
-import { getPaperPortfolio } from "../api/client";
+import { getPaperPortfolio, simulatePaperPortfolio } from "../api/client";
 import { TrustBadge } from "../components/TrustBadge";
 import type { PaperPortfolioResponse } from "../types/api";
+
+const WATCHLIST_TICKERS = [
+  "HDFCBANK.NS",
+  "ICICIBANK.NS",
+  "SBIN.NS",
+  "RELIANCE.NS",
+  "INFY.NS",
+  "TCS.NS",
+  "LT.NS",
+  "ITC.NS",
+];
+
+function fmtInr(val: number | undefined): string {
+  if (val === undefined || Number.isNaN(val)) return "-";
+  return `₹${val.toLocaleString("en-IN", { maximumFractionDigits: 0 })}`;
+}
 
 export function PortfolioPage() {
   const [portfolio, setPortfolio] = useState<PaperPortfolioResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [simulating, setSimulating] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const [showCustomizer, setShowCustomizer] = useState(false);
+  const [selectedSymbols, setSelectedSymbols] = useState<string[]>(WATCHLIST_TICKERS);
+  const [capitalInr, setCapitalInr] = useState<number>(100000);
+  const [maxSingle, setMaxSingle] = useState<number>(0.25);
+  const [maxSector, setMaxSector] = useState<number>(0.35);
+  const [minCash, setMinCash] = useState<number>(0.15);
+  const [maxStress, setMaxStress] = useState<number>(0.08);
 
   const loadPortfolio = async (force = false) => {
     try {
@@ -28,18 +53,110 @@ export function PortfolioPage() {
     void loadPortfolio(false);
   }, []);
 
+  const runSimulation = async (overrides?: {
+    symbols?: string[];
+    capital?: number;
+    single?: number;
+    sector?: number;
+    cash?: number;
+    stress?: number;
+  }) => {
+    const syms = overrides?.symbols ?? selectedSymbols;
+    const cap = overrides?.capital ?? capitalInr;
+    const sng = overrides?.single ?? maxSingle;
+    const sec = overrides?.sector ?? maxSector;
+    const csh = overrides?.cash ?? minCash;
+    const str = overrides?.stress ?? maxStress;
+
+    try {
+      setSimulating(true);
+      setError(null);
+      const data = await simulatePaperPortfolio({
+        symbols: syms,
+        paper_capital_inr: Math.max(1000, cap),
+        max_single_position_weight: sng,
+        max_sector_weight: sec,
+        min_cash_weight: csh,
+        max_stress_loss_pct: str,
+      });
+      setPortfolio(data);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Simulation failed");
+    } finally {
+      setSimulating(false);
+    }
+  };
+
+  const toggleSymbol = (sym: string) => {
+    setSelectedSymbols((prev) => {
+      if (prev.includes(sym)) {
+        if (prev.length <= 1) return prev; // Keep at least 1 symbol
+        return prev.filter((s) => s !== sym);
+      }
+      return [...prev, sym];
+    });
+  };
+
+  const applyPreset = (preset: "default" | "financials" | "tight_stress") => {
+    if (preset === "default") {
+      setSelectedSymbols(WATCHLIST_TICKERS);
+      setMaxSingle(0.25);
+      setMaxSector(0.35);
+      setMinCash(0.15);
+      setMaxStress(0.08);
+      void runSimulation({
+        symbols: WATCHLIST_TICKERS,
+        single: 0.25,
+        sector: 0.35,
+        cash: 0.15,
+        stress: 0.08,
+      });
+    } else if (preset === "financials") {
+      const syms = ["HDFCBANK.NS", "ICICIBANK.NS", "SBIN.NS", "TCS.NS"];
+      setSelectedSymbols(syms);
+      setMaxSingle(0.25);
+      setMaxSector(0.35);
+      setMinCash(0.15);
+      setMaxStress(0.08);
+      void runSimulation({
+        symbols: syms,
+        single: 0.25,
+        sector: 0.35,
+        cash: 0.15,
+        stress: 0.08,
+      });
+    } else {
+      setSelectedSymbols(WATCHLIST_TICKERS);
+      setMaxSingle(0.25);
+      setMaxSector(0.35);
+      setMinCash(0.15);
+      setMaxStress(0.05);
+      void runSimulation({
+        symbols: WATCHLIST_TICKERS,
+        single: 0.25,
+        sector: 0.35,
+        cash: 0.15,
+        stress: 0.05,
+      });
+    }
+  };
+
+  const resetDefaults = () => {
+    setSelectedSymbols(WATCHLIST_TICKERS);
+    setCapitalInr(100000);
+    setMaxSingle(0.25);
+    setMaxSector(0.35);
+    setMinCash(0.15);
+    setMaxStress(0.08);
+    void loadPortfolio(false);
+  };
+
+  const activeCapital = portfolio?.paper_capital_inr ?? capitalInr;
+  const cashInr = portfolio?.cash_value_inr ?? (portfolio ? portfolio.cash_weight * activeCapital : 0);
+
   return (
     <section>
-      <div
-        className="page-header"
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          flexWrap: "wrap",
-          gap: "0.75rem",
-        }}
-      >
+      <div className="page-header">
         <div>
           <h1>Risk-Managed Paper Portfolio</h1>
           <p>
@@ -47,15 +164,154 @@ export function PortfolioPage() {
             aggregation, and stress-loss cash scaling (paper trading only).
           </p>
         </div>
-        <button
-          type="button"
-          className="nav-btn active"
-          onClick={() => void loadPortfolio(true)}
-          disabled={refreshing}
-        >
-          {refreshing ? "Recalculating..." : "Recalculate Portfolio"}
-        </button>
+        <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+          <button
+            type="button"
+            className="btn-outline"
+            onClick={() => setShowCustomizer((prev) => !prev)}
+          >
+            {showCustomizer
+              ? "Customize Portfolio & Limits ▴"
+              : "Customize Portfolio & Limits ▾"}
+          </button>
+          <button
+            type="button"
+            className="nav-btn active"
+            onClick={() => void loadPortfolio(true)}
+            disabled={refreshing || simulating}
+          >
+            {refreshing ? "Recalculating..." : "Recalculate Portfolio"}
+          </button>
+        </div>
       </div>
+
+      {showCustomizer && (
+        <div className="card" style={{ marginBottom: "1rem" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.5rem" }}>
+            <h2 style={{ margin: 0 }}>Interactive Paper Portfolio Customizer</h2>
+            <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap" }}>
+              <button type="button" className="chip-btn" onClick={() => applyPreset("default")}>
+                Default Watchlist (8)
+              </button>
+              <button type="button" className="chip-btn" onClick={() => applyPreset("financials")}>
+                Financials Heavy (Test 35% Cap)
+              </button>
+              <button type="button" className="chip-btn" onClick={() => applyPreset("tight_stress")}>
+                Tight Stress Limit (5%)
+              </button>
+            </div>
+          </div>
+
+          <div style={{ marginTop: "0.75rem" }}>
+            <div className="muted" style={{ marginBottom: "0.35rem", fontWeight: 600 }}>
+              Select Watchlist Tickers ({selectedSymbols.length} / {WATCHLIST_TICKERS.length}):
+            </div>
+            <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap" }}>
+              {WATCHLIST_TICKERS.map((sym) => {
+                const active = selectedSymbols.includes(sym);
+                return (
+                  <button
+                    key={sym}
+                    type="button"
+                    className={`chip-btn ${active ? "active" : ""}`}
+                    onClick={() => toggleSymbol(sym)}
+                  >
+                    {active ? "✓ " : "+ "}
+                    {sym}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="slider-grid">
+            <label className="slider-row">
+              <span>
+                Paper Capital (INR): <strong>{fmtInr(capitalInr)}</strong>
+              </span>
+              <input
+                type="number"
+                className="input-control"
+                min={1000}
+                step={10000}
+                value={capitalInr}
+                onChange={(e) => setCapitalInr(Number(e.target.value) || 100000)}
+              />
+            </label>
+            <label className="slider-row">
+              <span>
+                Max Single Stock: <strong>{(maxSingle * 100).toFixed(0)}%</strong>
+              </span>
+              <input
+                type="range"
+                min={0.10}
+                max={0.50}
+                step={0.01}
+                value={maxSingle}
+                onChange={(e) => setMaxSingle(Number(e.target.value))}
+              />
+            </label>
+            <label className="slider-row">
+              <span>
+                Max Sector Cap: <strong>{(maxSector * 100).toFixed(0)}%</strong>
+              </span>
+              <input
+                type="range"
+                min={0.15}
+                max={0.60}
+                step={0.01}
+                value={maxSector}
+                onChange={(e) => setMaxSector(Number(e.target.value))}
+              />
+            </label>
+            <label className="slider-row">
+              <span>
+                Min Cash Reserve: <strong>{(minCash * 100).toFixed(0)}%</strong>
+              </span>
+              <input
+                type="range"
+                min={0.05}
+                max={0.50}
+                step={0.01}
+                value={minCash}
+                onChange={(e) => setMinCash(Number(e.target.value))}
+              />
+            </label>
+            <label className="slider-row">
+              <span>
+                Max Stress Loss: <strong>{(maxStress * 100).toFixed(0)}%</strong>
+              </span>
+              <input
+                type="range"
+                min={0.03}
+                max={0.20}
+                step={0.01}
+                value={maxStress}
+                onChange={(e) => setMaxStress(Number(e.target.value))}
+              />
+            </label>
+          </div>
+
+          <div style={{ display: "flex", gap: "0.5rem", marginTop: "0.85rem" }}>
+            <button
+              type="button"
+              className="nav-btn active"
+              onClick={() => void runSimulation()}
+              disabled={simulating}
+            >
+              {simulating ? "Simulating..." : "Apply Changes"}
+            </button>
+            <button
+              type="button"
+              className="btn-outline"
+              onClick={resetDefaults}
+              disabled={simulating || refreshing}
+            >
+              Reset to Defaults
+            </button>
+          </div>
+        </div>
+      )}
 
       {error && (
         <div className="card" style={{ marginBottom: "1rem" }}>
@@ -80,8 +336,10 @@ export function PortfolioPage() {
                 <h2>Allocation Summary</h2>
                 <ul className="status-list">
                   <li className="status-item">
-                    <span>Paper CASH Reserve</span>
-                    <strong>{(portfolio.cash_weight * 100).toFixed(2)}%</strong>
+                    <span>Paper Capital / CASH Reserve</span>
+                    <strong>
+                      {fmtInr(activeCapital)} · {(portfolio.cash_weight * 100).toFixed(2)}% ({fmtInr(cashInr)})
+                    </strong>
                   </li>
                   <li className="status-item">
                     <span>Constraints Valid</span>
@@ -95,7 +353,7 @@ export function PortfolioPage() {
                   </li>
                   <li className="status-item">
                     <span>Active Limits</span>
-                    <span className="muted">
+                    <span className="muted num">
                       Name ≤ {(portfolio.constraints.max_single_position_weight * 100).toFixed(0)}% ·
                       Sector ≤ {(portfolio.constraints.max_sector_weight * 100).toFixed(0)}% ·
                       Cash ≥ {(portfolio.constraints.min_cash_weight * 100).toFixed(0)}% ·
@@ -120,7 +378,7 @@ export function PortfolioPage() {
                               <strong>{s.sector}</strong>{" "}
                               <span className="muted">({s.symbols.join(", ")})</span>
                             </div>
-                            <strong>
+                            <strong className="num">
                               {(s.weight * 100).toFixed(2)}% / {(s.limit * 100).toFixed(0)}% cap
                             </strong>
                           </div>
@@ -147,6 +405,7 @@ export function PortfolioPage() {
                       <th style={{ padding: "0.4rem" }}>Symbol</th>
                       <th style={{ padding: "0.4rem" }}>Sector</th>
                       <th style={{ padding: "0.4rem" }}>Weight</th>
+                      <th style={{ padding: "0.4rem" }}>Paper Value (₹)</th>
                       <th style={{ padding: "0.4rem" }}>Ann. Vol</th>
                       <th style={{ padding: "0.4rem" }}>Last EOD Close</th>
                       <th style={{ padding: "0.4rem" }}>Observed Date</th>
@@ -171,6 +430,9 @@ export function PortfolioPage() {
                           </div>
                         </td>
                         <td style={{ padding: "0.4rem" }}>
+                          <strong>{fmtInr(h.paper_value_inr ?? h.weight * activeCapital)}</strong>
+                        </td>
+                        <td style={{ padding: "0.4rem" }}>
                           {h.annualised_volatility_pct?.toFixed(2) ?? "-"}%
                         </td>
                         <td style={{ padding: "0.4rem" }}>
@@ -186,6 +448,9 @@ export function PortfolioPage() {
                       <td style={{ padding: "0.4rem" }}>Liquidity Reserve</td>
                       <td style={{ padding: "0.4rem" }}>
                         <strong>{(portfolio.cash_weight * 100).toFixed(2)}%</strong>
+                      </td>
+                      <td style={{ padding: "0.4rem" }}>
+                        <strong>{fmtInr(cashInr)}</strong>
                       </td>
                       <td style={{ padding: "0.4rem" }}>0.00%</td>
                       <td style={{ padding: "0.4rem" }}>-</td>
@@ -237,14 +502,14 @@ export function PortfolioPage() {
                   </li>
                   <li className="status-item">
                     <span>Pre → Post Stress Loss</span>
-                    <span>
+                    <span className="num">
                       {(portfolio.stress_audit.pre_stress_loss * 100).toFixed(2)}% →{" "}
                       {(portfolio.stress_audit.post_stress_loss * 100).toFixed(2)}%
                     </span>
                   </li>
                   <li className="status-item">
                     <span>Pre → Post CASH Weight</span>
-                    <span>
+                    <span className="num">
                       {(portfolio.stress_audit.pre_stress_cash_weight * 100).toFixed(2)}% →{" "}
                       {(portfolio.stress_audit.post_stress_cash_weight * 100).toFixed(2)}%
                     </span>

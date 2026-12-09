@@ -27,6 +27,19 @@ INSTRUMENT_NAMES: dict[str, str] = {
     "LT.NS": "Larsen & Toubro Ltd",
     "ITC.NS": "ITC Ltd",
     "^NSEI": "NIFTY 50 Index",
+    "^CNX100": "NIFTY 100 Index",
+    "^NSEBANK": "NIFTY Bank Index",
+}
+
+INSTRUMENT_SECTORS: dict[str, str] = {
+    "HDFCBANK.NS": "Financials",
+    "ICICIBANK.NS": "Financials",
+    "SBIN.NS": "Financials",
+    "RELIANCE.NS": "Energy & Telecom",
+    "INFY.NS": "Information Technology",
+    "TCS.NS": "Information Technology",
+    "LT.NS": "Industrials",
+    "ITC.NS": "Consumer Staples",
 }
 
 

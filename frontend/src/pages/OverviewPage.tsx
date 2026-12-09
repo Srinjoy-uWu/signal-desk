@@ -1,6 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { getCompaniesOverview, getPaperPortfolio, refreshMarketData } from "../api/client";
+import { TrustBadge } from "../components/TrustBadge";
 import type {
+  InstrumentSnapshot,
   MarketOverviewResponse,
   PaperPortfolioResponse,
   StatusResponse,
@@ -10,6 +12,7 @@ interface OverviewPageProps {
   status: StatusResponse | null;
   error: string | null;
   onSelectCompany: (symbol: string) => void;
+  onOpenPortfolio: () => void;
 }
 
 function fmtPct(val: number | null): string {
@@ -18,13 +21,188 @@ function fmtPct(val: number | null): string {
   return `${sign}${val.toFixed(2)}%`;
 }
 
+interface SwipableDeckProps {
+  title: string;
+  items: InstrumentSnapshot[];
+  activeIdx: number;
+  onChangeIdx: (idx: number) => void;
+  onInspect: (symbol: string) => void;
+  benchmarkSymbol: string;
+}
+
+function SwipableDeck({
+  title,
+  items,
+  activeIdx,
+  onChangeIdx,
+  onInspect,
+  benchmarkSymbol,
+}: SwipableDeckProps) {
+  const [expanded, setExpanded] = useState(false);
+  const touchStartX = useRef<number | null>(null);
+
+  if (items.length === 0) {
+    return (
+      <div className="card">
+        <h2>{title}</h2>
+        <div className="empty-state">No instruments available in this deck.</div>
+      </div>
+    );
+  }
+
+  const safeIdx = Math.min(activeIdx, items.length - 1);
+  const inst = items[safeIdx];
+  const daily = inst.metrics.daily_return_pct;
+  const dailyBadgeClass =
+    daily === null ? "badge" : daily >= 0 ? "badge badge-ok" : "badge badge-rose";
+
+  const goPrev = () => onChangeIdx((safeIdx - 1 + items.length) % items.length);
+  const goNext = () => onChangeIdx((safeIdx + 1) % items.length);
+
+  return (
+    <div
+      className="card clickable-card"
+      tabIndex={0}
+      onClick={() => setExpanded((prev) => !prev)}
+      onKeyDown={(e) => {
+        if (e.key === "ArrowLeft") {
+          e.preventDefault();
+          goPrev();
+        } else if (e.key === "ArrowRight") {
+          e.preventDefault();
+          goNext();
+        }
+      }}
+      onTouchStart={(e) => {
+        touchStartX.current = e.touches[0]?.clientX ?? null;
+      }}
+      onTouchEnd={(e) => {
+        if (touchStartX.current === null) return;
+        const endX = e.changedTouches[0]?.clientX ?? touchStartX.current;
+        const diff = endX - touchStartX.current;
+        if (Math.abs(diff) > 36) {
+          if (diff < 0) goNext();
+          else goPrev();
+        }
+        touchStartX.current = null;
+      }}
+    >
+      <div className="deck-header">
+        <div>
+          <span className="muted" style={{ fontWeight: 700, textTransform: "uppercase", fontSize: "0.75rem", letterSpacing: "0.04em" }}>
+            {title} ({safeIdx + 1} / {items.length})
+          </span>
+        </div>
+        <div className="deck-controls" onClick={(e) => e.stopPropagation()}>
+          <button type="button" className="btn-outline" onClick={goPrev} aria-label={`Previous ${title}`}>
+            ←
+          </button>
+          <button type="button" className="btn-outline" onClick={goNext} aria-label={`Next ${title}`}>
+            →
+          </button>
+          <button
+            type="button"
+            className="nav-btn active"
+            onClick={() => onInspect(inst.symbol)}
+          >
+            Inspect →
+          </button>
+        </div>
+      </div>
+
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "0.5rem", flexWrap: "wrap" }}>
+        <div>
+          <h2 style={{ marginBottom: "0.2rem" }}>{inst.name}</h2>
+          <div style={{ display: "flex", gap: "0.35rem", flexWrap: "wrap" }}>
+            <span className="badge">{inst.symbol}</span>
+            {inst.sector && <span className="badge">{inst.sector}</span>}
+          </div>
+        </div>
+        <div style={{ display: "flex", gap: "0.35rem", flexWrap: "wrap" }}>
+          {inst.is_fixture && (
+            <TrustBadge label={inst.fixture_label ?? "FIXTURE / NOT LIVE"} />
+          )}
+          <TrustBadge label={inst.freshness_status} />
+        </div>
+      </div>
+
+      {inst.freshness_status === "unavailable" || inst.metrics.latest_close === null ? (
+        <div className="empty-state" style={{ marginTop: "0.75rem" }}>
+          Data unavailable: {inst.error ?? "No EOD bars returned."}
+        </div>
+      ) : (
+        <>
+          <div className="deck-price-row">
+            <div>
+              <div className="muted" style={{ fontSize: "0.78rem" }}>
+                Latest EOD Close ({inst.observed_market_date ?? "N/A"})
+              </div>
+              <div className="deck-price">
+                {inst.currency} {inst.metrics.latest_close.toFixed(2)}
+              </div>
+            </div>
+            <span className={dailyBadgeClass} style={{ fontSize: "0.85rem", padding: "0.25rem 0.7rem" }}>
+              Daily {fmtPct(daily)}
+            </span>
+          </div>
+
+          {expanded && (
+            <ul className="status-list" style={{ marginTop: "0.75rem", paddingTop: "0.65rem", borderTop: "1px solid var(--border)" }}>
+              <li className="status-item">
+                <span>Cumulative Return</span>
+                <strong className="num">{fmtPct(inst.metrics.cumulative_return_pct)}</strong>
+              </li>
+              <li className="status-item">
+                <span>Annualised Volatility</span>
+                <strong className="num">{fmtPct(inst.metrics.annualised_volatility_pct)}</strong>
+              </li>
+              <li className="status-item">
+                <span>Relative Perf vs {benchmarkSymbol}</span>
+                <strong className="num">{fmtPct(inst.metrics.relative_performance_vs_benchmark_pct)}</strong>
+              </li>
+              <li className="status-item">
+                <span>Observations</span>
+                <span className="num">{inst.metrics.observation_count} EOD sessions</span>
+              </li>
+              <li className="status-item">
+                <span>Provider / Interval</span>
+                <span>{inst.provider} · {inst.interval}</span>
+              </li>
+            </ul>
+          )}
+
+          <div className="expander-hint">
+            {expanded ? "Hide detailed metrics ▴" : "Click card to expand metrics ▾"}
+          </div>
+        </>
+      )}
+
+      <div className="deck-dots" onClick={(e) => e.stopPropagation()}>
+        {items.map((item, idx) => (
+          <button
+            key={item.symbol}
+            type="button"
+            className={`deck-dot ${idx === safeIdx ? "active" : ""}`}
+            onClick={() => onChangeIdx(idx)}
+            aria-label={`Select ${item.symbol}`}
+            title={item.symbol}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function OverviewPage({
   status,
   error,
   onSelectCompany,
+  onOpenPortfolio,
 }: OverviewPageProps) {
   const [overview, setOverview] = useState<MarketOverviewResponse | null>(null);
   const [portfolio, setPortfolio] = useState<PaperPortfolioResponse | null>(null);
+  const [companyIdx, setCompanyIdx] = useState(0);
+  const [indexIdx, setIndexIdx] = useState(0);
   const [loading, setLoading] = useState(true);
   const [marketError, setMarketError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -54,14 +232,24 @@ export function OverviewPage({
     void loadOverview(false);
   }, []);
 
+  const instruments = overview?.instruments ?? [];
+  const equities = instruments.filter(
+    (i) => i.asset_type !== "index" && !i.symbol.startsWith("^")
+  );
+  const indices = instruments.filter(
+    (i) => i.asset_type === "index" || i.symbol.startsWith("^")
+  );
+  const activeCompany = equities[Math.min(companyIdx, Math.max(0, equities.length - 1))];
+  const activeForecast = activeCompany?.forecast ?? null;
+
   return (
     <section>
-      <div className="page-header" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.75rem" }}>
+      <div className="page-header">
         <div>
           <h1>Overview</h1>
           <p>
-            EOD market-data provenance, deterministic Python quant metrics, and
-            system status.
+            Swipable NSE watchlist &amp; benchmark decks, reactive 20-session
+            forecasts, and paper portfolio risk summary.
           </p>
         </div>
         <button
@@ -83,131 +271,93 @@ export function OverviewPage({
       )}
 
       {loading && !overview ? (
-        <div className="card" style={{ marginBottom: "1rem" }}>
-          <div className="empty-state">Loading EOD market data...</div>
+        <div className="two-col-split" style={{ marginBottom: "1rem" }}>
+          <div className="card">
+            <div className="muted" style={{ marginBottom: "0.6rem", fontWeight: 600 }}>
+              Loading watchlist company deck...
+            </div>
+            <div className="skeleton-box" style={{ height: "120px", width: "100%" }} />
+          </div>
+          <div className="card">
+            <div className="muted" style={{ marginBottom: "0.6rem", fontWeight: 600 }}>
+              Loading benchmark index deck...
+            </div>
+            <div className="skeleton-box" style={{ height: "120px", width: "100%" }} />
+          </div>
         </div>
       ) : (
-        overview && (
-          <div className="grid" style={{ marginBottom: "1rem" }}>
-            {overview.instruments.map((inst) => (
-              <div key={inst.symbol} className="card">
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "0.5rem" }}>
-                  <div>
-                    <h2 style={{ marginBottom: "0.15rem" }}>
-                      {inst.name} ({inst.symbol})
-                    </h2>
-                    <div className="muted">
-                      Provider: {inst.provider} · Interval: EOD (1d)
-                    </div>
-                  </div>
-                  <div style={{ display: "flex", gap: "0.35rem", flexWrap: "wrap" }}>
-                    {inst.is_fixture && (
-                      <span className="badge" style={{ background: "#fee2e2", color: "#991b1b" }}>
-                        {inst.fixture_label ?? "FIXTURE / NOT LIVE"}
-                      </span>
-                    )}
-                    <span
-                      className={`badge ${
-                        inst.freshness_status === "fresh" ? "badge-ok" : ""
-                      }`}
-                    >
-                      {inst.freshness_status} ({inst.cache_status})
-                    </span>
-                  </div>
-                </div>
-
-                {inst.freshness_status === "unavailable" || inst.metrics.latest_close === null ? (
-                  <div className="empty-state" style={{ marginTop: "0.75rem" }}>
-                    Data unavailable: {inst.error ?? "No EOD bars returned."}
-                  </div>
-                ) : (
-                  <ul className="status-list" style={{ marginTop: "0.75rem" }}>
-                    <li className="status-item">
-                      <span>Latest EOD Close</span>
-                      <strong>
-                        {inst.currency} {inst.metrics.latest_close.toFixed(2)}
-                      </strong>
-                    </li>
-                    <li className="status-item">
-                      <span>Observed Market Date</span>
-                      <span>{inst.observed_market_date ?? "N/A"}</span>
-                    </li>
-                    <li className="status-item">
-                      <span>Daily / Cumulative Return</span>
-                      <span>
-                        {fmtPct(inst.metrics.daily_return_pct)} /{" "}
-                        {fmtPct(inst.metrics.cumulative_return_pct)}
-                      </span>
-                    </li>
-                    <li className="status-item">
-                      <span>Annualised Volatility</span>
-                      <span>{fmtPct(inst.metrics.annualised_volatility_pct)}</span>
-                    </li>
-                    <li className="status-item">
-                      <span>Relative Perf vs {inst.metrics.benchmark_symbol}</span>
-                      <span>
-                        {fmtPct(inst.metrics.relative_performance_vs_benchmark_pct)}
-                      </span>
-                    </li>
-                    <li className="status-item">
-                      <span>Observations</span>
-                      <span>{inst.metrics.observation_count} EOD sessions</span>
-                    </li>
-                  </ul>
-                )}
-
-                {inst.error && inst.freshness_status === "stale" && (
-                  <p className="muted" style={{ marginTop: "0.5rem" }}>
-                    Warning: {inst.error}
-                  </p>
-                )}
-
-                <div style={{ marginTop: "0.75rem" }}>
-                  <button
-                    type="button"
-                    className="nav-btn active"
-                    onClick={() => onSelectCompany(inst.symbol)}
-                  >
-                    Inspect {inst.symbol} →
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )
+        <div className="two-col-split" style={{ marginBottom: "1rem" }}>
+          <SwipableDeck
+            title="Watchlist Companies"
+            items={equities}
+            activeIdx={companyIdx}
+            onChangeIdx={setCompanyIdx}
+            onInspect={onSelectCompany}
+            benchmarkSymbol={overview?.benchmark_symbol ?? "^NSEI"}
+          />
+          <SwipableDeck
+            title="Market Indices"
+            items={indices}
+            activeIdx={indexIdx}
+            onChangeIdx={setIndexIdx}
+            onInspect={onSelectCompany}
+            benchmarkSymbol={overview?.benchmark_symbol ?? "^NSEI"}
+          />
+        </div>
       )}
 
       <div className="grid">
-        <div className="card">
-          <h2>20-Session Forecasts (Python)</h2>
-          {overview?.instruments.some((i) => i.forecast && i.forecast.probability_pct !== null) ? (
-            <ul className="status-list">
-              {overview.instruments
-                .filter((i) => i.forecast && i.forecast.probability_pct !== null)
-                .map((i) => (
-                  <li key={i.symbol} className="status-item">
-                    <div>
-                      <strong>{i.symbol}</strong>
-                      <div className="muted">{i.forecast?.label}</div>
-                    </div>
-                    <span className="badge">{i.forecast?.status}</span>
-                  </li>
-                ))}
-            </ul>
+        <div
+          className={`card ${activeCompany ? "clickable-card" : ""}`}
+          onClick={() => activeCompany && onSelectCompany(activeCompany.symbol)}
+        >
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem" }}>
+            <h2 style={{ margin: 0 }}>
+              20-Session Forecast {activeCompany ? `(${activeCompany.symbol})` : ""}
+            </h2>
+            {activeForecast && (
+              <TrustBadge
+                label={
+                  activeForecast.status === "calibrated"
+                    ? "fresh"
+                    : activeForecast.status === "provisional"
+                    ? "stale"
+                    : "unavailable"
+                }
+              />
+            )}
+          </div>
+          {activeForecast && activeForecast.probability_pct !== null ? (
+            <div style={{ marginTop: "0.65rem" }}>
+              <div style={{ fontWeight: 700, fontSize: "1rem", marginBottom: "0.45rem" }}>
+                {activeForecast.label}
+              </div>
+              <div className="meter-track" style={{ marginBottom: "0.4rem" }}>
+                <div
+                  className={`meter-fill ${
+                    activeForecast.probability_pct >= 50 ? "emerald" : "amber"
+                  }`}
+                  style={{ width: `${Math.min(100, Math.max(0, activeForecast.probability_pct))}%` }}
+                />
+              </div>
+              <div className="muted num">
+                {activeForecast.non_overlapping_sample_count} non-overlapping 20-session windows · Click to inspect →
+              </div>
+            </div>
           ) : (
-            <div className="empty-state">
-              No calibrated or provisional forecasts available yet.
+            <div className="empty-state" style={{ marginTop: "0.65rem" }}>
+              {activeForecast?.label ?? "Select a company in the deck to view its 20-session forecast."}
             </div>
           )}
         </div>
 
-        <div className="card">
+        <div className="card clickable-card" onClick={onOpenPortfolio}>
           <h2>Paper Portfolio Risk Summary</h2>
           {portfolio ? (
             <ul className="status-list">
               <li className="status-item">
                 <span>Holdings / CASH</span>
-                <span>
+                <span className="num">
                   {portfolio.holdings.length} equities · {(portfolio.cash_weight * 100).toFixed(1)}% CASH
                 </span>
               </li>
@@ -219,7 +369,7 @@ export function OverviewPage({
               </li>
               <li className="status-item">
                 <span>Worst Stress Loss</span>
-                <span>
+                <span className="num">
                   {(portfolio.stress_audit.post_stress_loss * 100).toFixed(2)}% (limit{" "}
                   {(portfolio.constraints.max_stress_loss_pct * 100).toFixed(0)}%)
                 </span>
@@ -228,6 +378,7 @@ export function OverviewPage({
           ) : (
             <div className="empty-state">Loading paper portfolio summary...</div>
           )}
+          <div className="expander-hint">Open Paper Portfolio →</div>
         </div>
 
         <div className="card">
@@ -239,6 +390,10 @@ export function OverviewPage({
               <span className="badge badge-ok">API Connected</span>
               <p className="muted">
                 {status.service} v{status.version} ({status.environment})
+              </p>
+              <p className="muted">
+                Model: {status.llm_model_id ?? "Discovers on analysis"} · Audit events:{" "}
+                {status.audit_stats?.total ?? 0}
               </p>
             </div>
           ) : (

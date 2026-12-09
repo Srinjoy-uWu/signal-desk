@@ -215,7 +215,7 @@ class GeminiProvider:
                                 temperature=0.2,
                             ),
                         ),
-                        timeout=20.0,
+                        timeout=12.0,
                     )
                     raw_text = getattr(response, "text", None)
                     if not raw_text:
@@ -246,9 +246,11 @@ class GeminiProvider:
                     if self._is_429_quota(exc):
                         saw_quota = True
                         break
+                    if isinstance(exc, asyncio.TimeoutError):
+                        break
                     if self._is_503_unavailable(exc):
                         if attempt == 0:
-                            await asyncio.sleep(1.0)
+                            await asyncio.sleep(0.5)
                             continue
                         break
                     raise LLMUnavailableError(msg) from exc

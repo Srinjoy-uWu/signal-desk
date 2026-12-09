@@ -88,6 +88,7 @@ export function App() {
               setSelectedSymbol(sym);
               navigate(ROUTES[1]);
             }}
+            onOpenPortfolio={() => navigate(ROUTES[2])}
           />
         )}
         {route === "company" && (

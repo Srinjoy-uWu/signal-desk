@@ -207,3 +207,56 @@ def test_validate_and_repair_allocation_preserves_limits_on_rerun() -> None:
     assert check_constraints(repaired, cash, constraints) == []
     assert repaired["HDFCBANK.NS"] + repaired["ICICIBANK.NS"] + repaired["SBIN.NS"] <= 0.35 + 1e-4
     assert cash >= 0.15 - 1e-4
+
+
+def test_portfolio_simulate_endpoint_enforces_custom_limits(tmp_path) -> None:
+    class StubMarketProvider:
+        provider_name = "test_fixture"
+
+        def fetch_daily_history(self, symbol: str, period: str = "2y"):
+            from backend.app.adapters.market.base import MarketSeries
+
+            bars = _fixture_bars(60, 0.001, start_price=400.0)
+            # Add slight oscillation so volatility > 0
+            for idx, b in enumerate(bars):
+                b.close = round(b.close * (1.0 + (0.012 if idx % 2 == 0 else -0.008)), 4)
+            return MarketSeries(
+                provider="test_fixture",
+                symbol=symbol,
+                name=symbol,
+                currency="INR",
+                interval="1d_eod",
+                is_eod=True,
+                retrieved_at_utc="2026-12-09T12:00:00+00:00",
+                observed_market_date=bars[-1].date,
+                is_fixture=True,
+                fixture_label="FIXTURE / NOT LIVE",
+                bars=bars,
+            )
+
+    svc = MarketService(StubMarketProvider(), MarketDataCache(tmp_path / "mcache"))
+    app = create_app()
+    app.dependency_overrides[get_market_service] = lambda: svc
+    client = TestClient(app)
+
+    res = client.post(
+        "/api/portfolio/simulate",
+        json={
+            "symbols": ["HDFCBANK.NS", "ICICIBANK.NS", "SBIN.NS", "TCS.NS"],
+            "paper_capital_inr": 250000.0,
+            "max_single_position_weight": 0.25,
+            "max_sector_weight": 0.35,
+            "min_cash_weight": 0.15,
+            "max_stress_loss_pct": 0.05,
+        },
+    )
+    assert res.status_code == 200
+    body = res.json()
+    assert body["paper_only"] is True
+    assert body["paper_capital_inr"] == 250000.0
+    assert body["constraints_valid"] is True
+    assert body["stress_audit"]["triggered"] is True
+    assert body["stress_audit"]["post_stress_loss"] <= 0.05 + 1e-4
+    fin = next(s for s in body["sector_exposures"] if s["sector"] == "Financials")
+    assert fin["weight"] <= 0.35 + 1e-4
+    assert sum(h["paper_value_inr"] for h in body["holdings"]) + body["cash_value_inr"] == pytest.approx(250000.0, abs=5.0)

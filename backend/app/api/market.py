@@ -16,12 +16,12 @@ router = APIRouter(prefix="/api", tags=["market"])
 
 
 @router.get("/companies", response_model=MarketOverviewResponse)
-def get_companies_overview(
+async def get_companies_overview(
     refresh: bool = Query(default=False),
     service: MarketService = Depends(get_market_service),
 ) -> MarketOverviewResponse:
     """Return market overview, provenance, and deterministic quant metrics."""
-    return service.get_overview(force_refresh=refresh)
+    return await service.get_overview_async(force_refresh=refresh)
 
 
 @router.get("/company/{symbol}/market", response_model=InstrumentSnapshot)
@@ -40,8 +40,8 @@ def get_company_market(
 
 
 @router.post("/market/refresh", response_model=MarketOverviewResponse)
-def refresh_market_data(
+async def refresh_market_data(
     service: MarketService = Depends(get_market_service),
 ) -> MarketOverviewResponse:
-    """Force refresh of all Stage 1 instruments from the market provider."""
-    return service.get_overview(force_refresh=True)
+    """Force refresh of all configured instruments from the market provider."""
+    return await service.get_overview_async(force_refresh=True)

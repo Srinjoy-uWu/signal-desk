@@ -56,6 +56,8 @@ export interface InstrumentSnapshot {
   provider: string;
   symbol: string;
   name: string;
+  asset_type?: "equity" | "index";
+  sector?: string | null;
   currency: string;
   interval: string;
   is_eod: boolean;
@@ -206,6 +208,7 @@ export interface PaperHolding {
   name: string;
   sector: string;
   weight: number;
+  paper_value_inr?: number;
   annualised_volatility_pct: number | null;
   latest_close: number | null;
   observed_market_date: string | null;
@@ -244,8 +247,10 @@ export interface PaperPortfolioResponse {
   disclaimer: string;
   status: "ready" | "partial_data" | "cash_only_unavailable";
   sizing_method: string;
+  paper_capital_inr?: number;
   holdings: PaperHolding[];
   cash_weight: number;
+  cash_value_inr?: number;
   sector_exposures: SectorExposure[];
   constraints: PortfolioConstraints;
   constraints_valid: boolean;
@@ -254,6 +259,15 @@ export interface PaperPortfolioResponse {
   stress_audit: StressScalingAudit;
   unavailable_symbols: string[];
   generated_at_utc: string;
+}
+
+export interface PortfolioSimulatePayload {
+  symbols: string[];
+  paper_capital_inr: number;
+  max_single_position_weight: number;
+  max_sector_weight: number;
+  min_cash_weight: number;
+  max_stress_loss_pct: number;
 }
 
 export interface RemovedInstruction {

@@ -54,7 +54,7 @@ function MiniCloseChart({ bars }: { bars: MarketBar[] }) {
       role="img"
       aria-label="Historical EOD closing price chart"
     >
-      <polyline fill="none" stroke="#1d4ed8" strokeWidth="2" points={points} />
+      <polyline fill="none" stroke="#3730a3" strokeWidth="2" points={points} />
     </svg>
   );
 }
@@ -66,6 +66,9 @@ export function CompanyPage({
   const [analysis, setAnalysis] = useState<CompanyAnalysisResponse | null>(null);
   const [tab, setTab] = useState<TabKey>("debate");
   const [showHindiJudge, setShowHindiJudge] = useState(false);
+  const [showTechDetails, setShowTechDetails] = useState(false);
+  const [showJudgeClaims, setShowJudgeClaims] = useState(false);
+  const [expandedAnalysts, setExpandedAnalysts] = useState<Record<string, boolean>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -82,6 +85,8 @@ export function CompanyPage({
     setRefreshing(force);
     setError(null);
     setAnalysis(null);
+    setExpandedAnalysts({});
+    setShowJudgeClaims(false);
 
     try {
       const data = await getCompanyAnalysis(sym, {
@@ -129,27 +134,22 @@ export function CompanyPage({
 
   const snapshot = analysis?.market_snapshot;
   const recentBars = snapshot ? [...snapshot.bars].slice(-10).reverse() : [];
+  const totalGuardrailChecks = analysis
+    ? analysis.citations.numeric_mismatch_count +
+      analysis.citations.direction_mismatch_count
+    : 0;
 
   return (
     <section>
-      <div
-        className="page-header"
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          flexWrap: "wrap",
-          gap: "0.75rem",
-        }}
-      >
+      <div className="page-header">
         <div>
           <h1>Company Research Desk</h1>
           <p>
-            Stage 1 EOD provenance + Stage 2 Evidence Registry, Bull/Bear/Quant
-            Debate, and Judge (EN/HI).
+            Stage 1 EOD provenance, Bull/Bear/Quant &amp; Judge (EN/HI) debate,
+            and Python 20-session forecast.
           </p>
         </div>
-        <div style={{ display: "flex", gap: "0.5rem", alignItems: "center", flexWrap: "wrap" }}>
+        <div style={{ display: "flex", gap: "0.45rem", alignItems: "center", flexWrap: "wrap" }}>
           {STAGE1_SYMBOLS.map((sym) => (
             <button
               key={sym}
@@ -162,7 +162,7 @@ export function CompanyPage({
           ))}
           <button
             type="button"
-            className="nav-btn"
+            className="btn-outline"
             onClick={() => void loadAnalysis(selectedSymbol, true)}
             disabled={loading || refreshing}
           >
@@ -218,14 +218,14 @@ export function CompanyPage({
                     </li>
                     <li className="status-item">
                       <span>Daily / Cumulative Return</span>
-                      <span>
+                      <span className="num">
                         {fmtPct(snapshot.metrics.daily_return_pct)} /{" "}
                         {fmtPct(snapshot.metrics.cumulative_return_pct)}
                       </span>
                     </li>
                     <li className="status-item">
                       <span>Volatility / Rel Perf vs {snapshot.metrics.benchmark_symbol}</span>
-                      <span>
+                      <span className="num">
                         {fmtPct(snapshot.metrics.annualised_volatility_pct)} /{" "}
                         {fmtPct(snapshot.metrics.relative_performance_vs_benchmark_pct)}
                       </span>
@@ -236,34 +236,50 @@ export function CompanyPage({
 
               <div className="card">
                 <h2>Analysis &amp; Citation Guardrails</h2>
-                <ul className="status-list">
-                  <li className="status-item">
-                    <span>Model / Cache</span>
-                    <span>
-                      {analysis.model_used ?? "unavailable"} ({analysis.cache_status})
-                    </span>
-                  </li>
-                  <li className="status-item">
-                    <span>Supported / Unsupported Claims</span>
-                    <span>
-                      {analysis.citations.supported_claim_count} supported ·{" "}
-                      {analysis.citations.unsupported_claim_count} unsupported
-                    </span>
-                  </li>
-                  <li className="status-item">
-                    <span>Mechanical Guardrail Flags</span>
-                    <span>
-                      {analysis.citations.numeric_mismatch_count} numeric ·{" "}
-                      {analysis.citations.direction_mismatch_count} direction
-                    </span>
-                  </li>
-                  <li className="status-item">
-                    <span>Evidence Hash</span>
-                    <span className="muted">
-                      {analysis.evidence_pack.evidence_hash.slice(0, 12)}...
-                    </span>
-                  </li>
-                </ul>
+                <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap", marginTop: "0.45rem" }}>
+                  <span className="badge badge-ok">
+                    {analysis.citations.supported_claim_count} Verified Claims
+                  </span>
+                  <span className={`badge ${analysis.citations.unsupported_claim_count > 0 ? "badge-rose" : ""}`}>
+                    {analysis.citations.unsupported_claim_count} Unverified
+                  </span>
+                  <span className={`badge ${totalGuardrailChecks > 0 ? "badge-warn" : ""}`}>
+                    {totalGuardrailChecks} Guardrail Check{totalGuardrailChecks === 1 ? "" : "s"}
+                  </span>
+                  <span className="badge">
+                    {analysis.model_used ?? "Model unavailable"}
+                  </span>
+                </div>
+
+                <div style={{ marginTop: "0.75rem" }}>
+                  <button
+                    type="button"
+                    className="chip-btn"
+                    onClick={() => setShowTechDetails((prev) => !prev)}
+                  >
+                    {showTechDetails ? "Technical Details ▴" : "Technical Details ▾"}
+                  </button>
+                </div>
+
+                {showTechDetails && (
+                  <ul className="status-list" style={{ marginTop: "0.65rem" }}>
+                    <li className="status-item">
+                      <span>Cache Status</span>
+                      <span>{analysis.cache_status}</span>
+                    </li>
+                    <li className="status-item">
+                      <span>Numeric / Direction Flags</span>
+                      <span className="num">
+                        {analysis.citations.numeric_mismatch_count} numeric ·{" "}
+                        {analysis.citations.direction_mismatch_count} direction
+                      </span>
+                    </li>
+                    <li className="status-item">
+                      <span>Evidence Hash</span>
+                      <span className="muted">{analysis.evidence_pack.evidence_hash}</span>
+                    </li>
+                  </ul>
+                )}
               </div>
             </div>
 
@@ -327,54 +343,107 @@ export function CompanyPage({
                             : analysis.debate.judge.plain_language_summary}
                         </p>
                       </div>
+
                       {analysis.debate.judge.claims.length > 0 && (
                         <div style={{ marginTop: "0.75rem" }}>
-                          <strong>Judge Claims &amp; Citations</strong>
-                          <ul className="status-list">
-                            {analysis.debate.judge.claims.map((c, idx) => (
-                              <li key={idx} className="status-item" style={{ display: "block" }}>
-                                <div>
-                                  <span className="badge">{c.claim_type}</span> {c.text}
-                                </div>
-                                <CitationTrace
-                                  evidenceIds={c.evidence_ids}
-                                  evidenceMap={evidenceMap}
-                                  trace={traceByRoleAndText.get(`judge::${c.text}`)}
-                                />
-                              </li>
-                            ))}
-                          </ul>
+                          <button
+                            type="button"
+                            className="chip-btn"
+                            onClick={() => setShowJudgeClaims((prev) => !prev)}
+                          >
+                            {showJudgeClaims
+                              ? `Hide Judge Claims & Citations (${analysis.debate.judge.claims.length}) ▴`
+                              : `Judge Claims & Citations (${analysis.debate.judge.claims.length} claims) ▾`}
+                          </button>
+
+                          {showJudgeClaims && (
+                            <ul className="status-list" style={{ marginTop: "0.6rem" }}>
+                              {analysis.debate.judge.claims.map((c, idx) => (
+                                <li key={idx} className="status-item" style={{ display: "block" }}>
+                                  <div>
+                                    <span className="badge" style={{ opacity: 0.75 }}>{c.claim_type === "fact" ? "Fact" : "Analysis"}</span>{" "}
+                                    {c.text}
+                                  </div>
+                                  <CitationTrace
+                                    evidenceIds={c.evidence_ids}
+                                    evidenceMap={evidenceMap}
+                                    trace={traceByRoleAndText.get(`judge::${c.text}`)}
+                                  />
+                                </li>
+                              ))}
+                            </ul>
+                          )}
                         </div>
                       )}
                     </div>
 
                     <div className="grid">
-                      {analysis.debate.analysts.map((a) => (
-                        <div key={a.role} className={`card analyst-card ${a.role}`}>
-                          <h2 style={{ textTransform: "uppercase" }}>{a.role} Analyst</h2>
-                          <p className="muted">{a.stance_summary}</p>
-                          <strong>Claims</strong>
-                          <ul className="status-list">
-                            {a.claims.map((c, idx) => (
-                              <li key={idx} className="status-item" style={{ display: "block" }}>
-                                <div>
-                                  <span className="badge">{c.claim_type}</span> {c.text}
-                                </div>
-                                <CitationTrace
-                                  evidenceIds={c.evidence_ids}
-                                  evidenceMap={evidenceMap}
-                                  trace={traceByRoleAndText.get(`${a.role}::${c.text}`)}
-                                />
-                              </li>
-                            ))}
-                          </ul>
-                          {a.key_risks.length > 0 && (
-                            <p className="muted" style={{ marginTop: "0.5rem" }}>
-                              <strong>Risks:</strong> {a.key_risks.join("; ")}
+                      {analysis.debate.analysts.map((a) => {
+                        const isOpen = Boolean(expandedAnalysts[a.role]);
+                        const checkCount = a.claims.reduce((acc, c) => {
+                          const t = traceByRoleAndText.get(`${a.role}::${c.text}`);
+                          return acc + (t?.mechanical_warnings.length ?? 0);
+                        }, 0);
+                        return (
+                          <div
+                            key={a.role}
+                            className={`card clickable-card analyst-card ${a.role}`}
+                            onClick={() =>
+                              setExpandedAnalysts((prev) => ({
+                                ...prev,
+                                [a.role]: !prev[a.role],
+                              }))
+                            }
+                          >
+                            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem" }}>
+                              <h2 style={{ textTransform: "uppercase", margin: 0 }}>
+                                {a.role} Analyst
+                              </h2>
+                              <div style={{ display: "flex", gap: "0.3rem" }}>
+                                <span className="badge">{a.claims.length} claims</span>
+                                {checkCount > 0 && (
+                                  <span className="badge badge-warn">{checkCount} check</span>
+                                )}
+                              </div>
+                            </div>
+                            <p className="muted" style={{ marginTop: "0.45rem" }}>
+                              {a.stance_summary}
                             </p>
-                          )}
-                        </div>
-                      ))}
+
+                            {isOpen && (
+                              <div style={{ marginTop: "0.65rem", paddingTop: "0.65rem", borderTop: "1px solid var(--border)" }}>
+                                <strong>Claims</strong>
+                                <ul className="status-list">
+                                  {a.claims.map((c, idx) => (
+                                    <li key={idx} className="status-item" style={{ display: "block" }}>
+                                      <div>
+                                        <span className="badge" style={{ opacity: 0.75 }}>
+                                          {c.claim_type === "fact" ? "Fact" : "Analysis"}
+                                        </span>{" "}
+                                        {c.text}
+                                      </div>
+                                      <CitationTrace
+                                        evidenceIds={c.evidence_ids}
+                                        evidenceMap={evidenceMap}
+                                        trace={traceByRoleAndText.get(`${a.role}::${c.text}`)}
+                                      />
+                                    </li>
+                                  ))}
+                                </ul>
+                                {a.key_risks.length > 0 && (
+                                  <p className="muted" style={{ marginTop: "0.55rem", marginBottom: 0 }}>
+                                    <strong>Risks:</strong> {a.key_risks.join("; ")}
+                                  </p>
+                                )}
+                              </div>
+                            )}
+
+                            <div className="expander-hint">
+                              {isOpen ? "Hide claims & risks ▴" : "Click to view claims & risks ▾"}
+                            </div>
+                          </div>
+                        );
+                      })}
                     </div>
                   </>
                 )}
@@ -492,7 +561,7 @@ export function CompanyPage({
                     </li>
                     <li className="status-item">
                       <span>Empirical Beat Rate vs Baseline</span>
-                      <span>
+                      <span className="num">
                         {analysis.forecast.empirical_beat_rate !== null
                           ? `${(analysis.forecast.empirical_beat_rate * 100).toFixed(1)}%`
                           : "N/A"}{" "}
@@ -501,7 +570,7 @@ export function CompanyPage({
                     </li>
                     <li className="status-item">
                       <span>Chronological Brier Score (Model vs Baseline)</span>
-                      <span>
+                      <span className="num">
                         {analysis.forecast.brier_score !== null
                           ? `${analysis.forecast.brier_score.toFixed(4)} vs ${analysis.forecast.baseline_brier_score?.toFixed(4)}`
                           : "N/A (< 5 non-overlapping windows)"}

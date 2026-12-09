@@ -5,6 +5,7 @@ import type {
   InstrumentSnapshot,
   MarketOverviewResponse,
   PaperPortfolioResponse,
+  PortfolioSimulatePayload,
   ShockRerunResponse,
   StatusResponse,
 } from "../types/api";
@@ -83,7 +84,8 @@ export function getCompanyAnalysis(
   const qs = options?.refresh ? "?refresh=true" : "";
   return fetchJson<CompanyAnalysisResponse>(
     `/api/company/${encodeURIComponent(symbol)}/analysis${qs}`,
-    { signal: options?.signal }
+    { signal: options?.signal },
+    60000
   );
 }
 
@@ -92,6 +94,16 @@ export function getPaperPortfolio(
 ): Promise<PaperPortfolioResponse> {
   const qs = refresh ? "?refresh=true" : "";
   return fetchJson<PaperPortfolioResponse>(`/api/portfolio${qs}`);
+}
+
+export function simulatePaperPortfolio(
+  payload: PortfolioSimulatePayload
+): Promise<PaperPortfolioResponse> {
+  return fetchJson<PaperPortfolioResponse>("/api/portfolio/simulate", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
 }
 
 export function listFeedItems(): Promise<FeedItem[]> {

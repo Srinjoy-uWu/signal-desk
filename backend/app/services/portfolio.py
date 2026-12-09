@@ -38,6 +38,7 @@ class PaperHolding(BaseModel):
     name: str
     sector: str
     weight: float
+    paper_value_inr: float = 0.0
     annualised_volatility_pct: float | None = None
     latest_close: float | None = None
     observed_market_date: str | None = None
@@ -87,8 +88,10 @@ class PaperPortfolioResponse(BaseModel):
     )
     status: Literal["ready", "partial_data", "cash_only_unavailable"]
     sizing_method: str = "inverse_volatility_constrained"
+    paper_capital_inr: float = 100000.0
     holdings: list[PaperHolding] = Field(default_factory=list)
     cash_weight: float
+    cash_value_inr: float = 0.0
     sector_exposures: list[SectorExposure] = Field(default_factory=list)
     constraints: PortfolioConstraints
     constraints_valid: bool
@@ -246,6 +249,7 @@ def build_paper_portfolio(
     snapshots: list[InstrumentSnapshot],
     constraints: PortfolioConstraints | None = None,
     *,
+    paper_capital_inr: float = 100000.0,
     sector_map: dict[str, str] | None = None,
 ) -> PaperPortfolioResponse:
     """Build a risk-managed paper portfolio from available real EOD snapshots."""
@@ -281,8 +285,10 @@ def build_paper_portfolio(
         )
         return PaperPortfolioResponse(
             status="cash_only_unavailable",
+            paper_capital_inr=round(paper_capital_inr, 2),
             holdings=[],
             cash_weight=1.0,
+            cash_value_inr=round(paper_capital_inr, 2),
             sector_exposures=[],
             constraints=cfg,
             constraints_valid=True,
@@ -330,20 +336,24 @@ def build_paper_portfolio(
     violations = check_constraints(post_weights, post_cash, cfg, sector_map=smap)
 
     snap_map = {s.symbol: s for s in usable}
-    holdings = [
-        PaperHolding(
-            symbol=sym,
-            name=snap_map[sym].name,
-            sector=smap.get(sym, "Other"),
-            weight=math.floor(w * 10000.0 + 1e-9) / 10000.0,
-            annualised_volatility_pct=snap_map[sym].metrics.annualised_volatility_pct,
-            latest_close=snap_map[sym].metrics.latest_close,
-            observed_market_date=snap_map[sym].observed_market_date,
-            freshness_status=snap_map[sym].freshness_status,
+    holdings = []
+    for sym, w in sorted(post_weights.items(), key=lambda x: x[1], reverse=True):
+        w_trunc = math.floor(w * 10000.0 + 1e-9) / 10000.0
+        holdings.append(
+            PaperHolding(
+                symbol=sym,
+                name=snap_map[sym].name,
+                sector=smap.get(sym, "Other"),
+                weight=w_trunc,
+                paper_value_inr=round(w_trunc * paper_capital_inr, 2),
+                annualised_volatility_pct=snap_map[sym].metrics.annualised_volatility_pct,
+                latest_close=snap_map[sym].metrics.latest_close,
+                observed_market_date=snap_map[sym].observed_market_date,
+                freshness_status=snap_map[sym].freshness_status,
+            )
         )
-        for sym, w in sorted(post_weights.items(), key=lambda x: x[1], reverse=True)
-    ]
     post_cash = round(max(0.0, 1.0 - sum(h.weight for h in holdings)), 4)
+    cash_val = round(post_cash * paper_capital_inr, 2)
 
     sec_buckets: dict[str, list[str]] = {}
     sec_weights: dict[str, float] = {}
@@ -376,8 +386,10 @@ def build_paper_portfolio(
 
     return PaperPortfolioResponse(
         status="partial_data" if unavailable else "ready",
+        paper_capital_inr=round(paper_capital_inr, 2),
         holdings=holdings,
         cash_weight=round(post_cash, 4),
+        cash_value_inr=cash_val,
         sector_exposures=sector_exposures,
         constraints=cfg,
         constraints_valid=len(violations) == 0,

@@ -6,6 +6,7 @@ import asyncio
 from datetime import datetime, timezone
 from functools import lru_cache
 import logging
+from typing import Literal
 from pydantic import BaseModel, Field
 
 logger = logging.getLogger(__name__)
@@ -18,6 +19,7 @@ from backend.app.adapters.market.base import (
 )
 from backend.app.adapters.market.yfinance_adapter import (
     INSTRUMENT_NAMES,
+    INSTRUMENT_SECTORS,
     YFinanceMarketDataProvider,
 )
 from backend.app.core.cache import MarketDataCache
@@ -32,6 +34,8 @@ class InstrumentSnapshot(BaseModel):
     provider: str
     symbol: str
     name: str
+    asset_type: Literal["equity", "index"] = "equity"
+    sector: str | None = None
     currency: str
     interval: str
     is_eod: bool
@@ -129,10 +133,16 @@ class MarketService:
             symbol=series.symbol,
             benchmark_symbol=self.benchmark_symbol,
         )
+        asset_type: Literal["equity", "index"] = (
+            "index" if series.symbol.startswith("^") else "equity"
+        )
+        sector = None if asset_type == "index" else INSTRUMENT_SECTORS.get(series.symbol)
         return InstrumentSnapshot(
             provider=series.provider,
             symbol=series.symbol,
             name=series.name,
+            asset_type=asset_type,
+            sector=sector,
             currency=series.currency,
             interval=series.interval,
             is_eod=series.is_eod,
@@ -187,6 +197,19 @@ class MarketService:
             return self._build_snapshot(series, bench_bars if series.bars else None)
 
         return list(await asyncio.gather(*(_fetch_one(s) for s in symbols)))
+
+    async def get_overview_async(
+        self, *, force_refresh: bool = False
+    ) -> MarketOverviewResponse:
+        """Return overview snapshots concurrently for all configured instruments."""
+        snapshots = await self.get_many_snapshots_async(
+            self.instruments, force_refresh=force_refresh, max_workers=4
+        )
+        return MarketOverviewResponse(
+            benchmark_symbol=self.benchmark_symbol,
+            instruments=snapshots,
+            generated_at_utc=datetime.now(timezone.utc).isoformat(),
+        )
 
     def get_overview(self, *, force_refresh: bool = False) -> MarketOverviewResponse:
         """Return overview snapshots for all configured initial instruments."""
@@ -261,5 +284,5 @@ def get_market_service() -> MarketService:
         ),
         period=settings.market_history_period,
         benchmark_symbol=settings.benchmark_symbol,
-        instruments=settings.initial_instruments,
+        instruments=settings.portfolio_watchlist + settings.index_symbols,
     )

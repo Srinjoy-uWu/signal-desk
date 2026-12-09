@@ -27,6 +27,7 @@ class Settings(BaseSettings):
     market_history_period: str = "2y"
     benchmark_symbol: str = "^NSEI"
     initial_instruments: tuple[str, ...] = ("HDFCBANK.NS", "^NSEI")
+    index_symbols: tuple[str, ...] = ("^NSEI", "^CNX100", "^NSEBANK")
     portfolio_watchlist: tuple[str, ...] = (
         "HDFCBANK.NS",
         "ICICIBANK.NS",
