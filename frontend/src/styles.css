@@ -519,15 +519,17 @@ td,
 
 .search-box svg {
   position: absolute;
-  left: 0.68rem;
+  left: 0.8rem;
   color: var(--muted-dim);
   pointer-events: none;
 }
 
+.search-box input[type="text"],
+.search-box input[type="search"],
 .search-box input {
   width: 100%;
-  padding-left: 2.05rem;
-  padding-right: 1.8rem;
+  padding-left: 2.4rem;
+  padding-right: 2rem;
   background: var(--surface-alt);
   border-radius: var(--radius-pill);
   border: 1px solid var(--border-strong);
@@ -590,7 +592,10 @@ td,
   overflow-x: auto;
   scrollbar-width: none;
   padding-bottom: 0.1rem;
+  padding-right: 1.5rem;
   max-width: 100%;
+  -webkit-mask-image: linear-gradient(to right, #000 94%, transparent 100%);
+  mask-image: linear-gradient(to right, #000 94%, transparent 100%);
 }
 
 .ticker-scroll-strip::-webkit-scrollbar {
