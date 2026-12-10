@@ -237,18 +237,21 @@ function SwipableDeck({
         </>
       )}
 
-      <div className="deck-dots" onClick={(e) => e.stopPropagation()}>
-        {items.map((item, idx) => (
-          <button
-            key={item.symbol}
-            type="button"
-            className={`deck-dot ${idx === safeIdx ? "active" : ""}`}
-            onClick={() => onChangeIdx(idx)}
-            aria-label={`Select ${item.symbol}`}
-            title={item.symbol}
+      {items.length > 1 && (
+        <div className="deck-scrubber" onClick={(e) => e.stopPropagation()}>
+          <input
+            type="range"
+            min={0}
+            max={items.length - 1}
+            value={safeIdx}
+            onChange={(e) => onChangeIdx(Number(e.target.value))}
+            aria-label={`Slide through ${title}`}
           />
-        ))}
-      </div>
+          <span className="muted mono" style={{ fontSize: "0.75rem", whiteSpace: "nowrap" }}>
+            {safeIdx + 1} / {items.length}
+          </span>
+        </div>
+      )}
     </div>
   );
 }
@@ -394,25 +397,43 @@ export function OverviewPage({
         </div>
       )}
 
-      {/* Search & Sector Filter Toolbar */}
+      {/* Modern Search & Sector Filter Toolbar */}
       <div className="filter-toolbar">
-        <input
-          type="text"
-          aria-label="Search 15 NSE stocks"
-          placeholder="Search 15 NSE stocks (e.g. HDFCBANK, INFY, Pharma)..."
-          value={searchQuery}
-          onChange={(e) => {
-            setSearchQuery(e.target.value);
-            setCompanyIdx(0);
-          }}
-          style={{ minWidth: "240px", flex: "1 1 240px" }}
-        />
+        <div className="search-box">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <circle cx="11" cy="11" r="8" />
+            <line x1="21" y1="21" x2="16.65" y2="16.65" />
+          </svg>
+          <input
+            type="text"
+            aria-label="Search 15 NSE stocks"
+            placeholder="Search 15 NSE stocks..."
+            value={searchQuery}
+            onChange={(e) => {
+              setSearchQuery(e.target.value);
+              setCompanyIdx(0);
+            }}
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              className="search-clear"
+              aria-label="Clear search"
+              onClick={() => {
+                setSearchQuery("");
+                setCompanyIdx(0);
+              }}
+            >
+              ×
+            </button>
+          )}
+        </div>
         <div className="sector-pills" role="group" aria-label="Sector filter">
           {SECTOR_FILTERS.map((f) => (
             <button
               key={f.key}
               type="button"
-              className={`chip-btn ${sectorFilter === f.key ? "active" : ""}`}
+              className={`sector-pill ${sectorFilter === f.key ? "active" : ""}`}
               aria-pressed={sectorFilter === f.key}
               onClick={() => {
                 setSectorFilter(f.key);

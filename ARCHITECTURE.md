@@ -11,8 +11,9 @@ signal-desk/
 ├── README.md
 ├── .env.example
 ├── .gitignore
-├── pyproject.toml                  # Backend dependencies & pytest config (or requirements.txt)
-├── vercel.json                     # Optional single-service deployment routing (if deployed on Vercel)
+├── pyproject.toml                  # Backend dependencies & pytest config
+├── requirements.txt                # Runtime dependencies for Render deployment
+├── render.yaml                     # Single-origin Python web service deployment config
 ├── backend/
 │   ├── app/
 │   │   ├── __init__.py
@@ -39,6 +40,7 @@ signal-desk/
 │   │   ├── services/
 │   │   │   ├── __init__.py
 │   │   │   ├── sanitization.py     # Unicode norm, zero-width/HTML-comment strip, injection scan & log
+│   │   │   ├── pdf_extractor.py    # Offline pypdf extraction with page-level provenance
 │   │   │   ├── evidence_registry.py # Sentence splitting, deterministic EV-<id>#s<n> IDs & metadata
 │   │   │   ├── citations.py        # Sentence ID resolution, numeric-token normalizer & direction check
 │   │   │   ├── quant.py            # Returns, volatility, relative perf vs NIFTY 50
@@ -50,12 +52,14 @@ signal-desk/
 │   │   └── api/
 │   │       ├── __init__.py
 │   │       ├── health.py           # /api/health, /api/status
-│   │       ├── companies.py        # /api/companies, /api/company/{symbol}/analysis
-│   │       ├── portfolio.py        # /api/portfolio
-│   │       └── feed.py             # /api/feed, /api/feed/{item_id}/verify, /api/feed/{item_id}/rerun
+│   │       ├── market.py           # /api/companies, /api/company/{symbol}/market, /api/market/refresh
+│   │       ├── analysis.py         # /api/company/{symbol}/analysis
+│   │       ├── portfolio.py        # /api/portfolio, /api/portfolio/simulate
+│   │       └── feed.py             # /api/feed, /api/feed/upload-pdf, /verify, /rerun
 │   └── tests/
 │       ├── test_health_and_static.py
 │       ├── test_market_adapter.py
+│       ├── test_news_service.py
 │       ├── test_sanitization_and_injection.py
 │       ├── test_url_fetcher_ssrf.py
 │       ├── test_citations_and_numeric.py
@@ -69,7 +73,7 @@ signal-desk/
     ├── tsconfig.json
     └── src/
         ├── main.tsx
-        ├── App.tsx                 # Navigation shell + persistent paper-only/non-advice disclaimer
+        ├── App.tsx                 # Dark terminal shell, sidebar nav, quick-jump, persistent disclaimer
         ├── api/
         │   └── client.ts           # Typed fetch wrapper for /api/*
         ├── types/
@@ -78,6 +82,8 @@ signal-desk/
         │   ├── DisclaimerBanner.tsx
         │   ├── TrustBadge.tsx      # VERIFIED / CORROBORATED / UNVERIFIED / UNTRUSTED_SANITIZED / FIXTURE
         │   ├── CitationTrace.tsx   # Clickable EV-<id>#s<n> -> exact source sentence & metadata
+        │   ├── Sparkline.tsx       # Inline SVG 30-session gradient sparkline
+        │   ├── SectorDonut.tsx     # Inline SVG sector & cash allocation donut chart
         │   └── SideBySideThesis.tsx # Base thesis vs Scenario thesis comparison
         └── pages/
             ├── OverviewPage.tsx    # Freshness, watchlist, latest forecasts, risk summary, status
@@ -97,7 +103,8 @@ signal-desk/
   - `GeminiProvider` (`gemini_provider.py`): Uses `google-genai` `generate_content` only. Discovers supported Flash models at runtime via SDK model listing (no hard-coded unverified model ID). No tool execution, no secrets in prompts/logs.
   - `url_fetcher.py`: Enforces HTTPS-only, exact hostname allowlist (`rbi.org.in`, `nseindia.com`), rejects credentials/IP literals/non-standard ports, disables redirects (rejects 3xx), blocks private/loopback/link-local/multicast IPs post-DNS resolution, and bounds timeouts and response size.
 - **Deterministic Python Core (`services/`)**:
-  - **Python owns all numbers:** `quant.py`, `forecast.py`, and `portfolio.py` compute returns, volatility, 20-trading-session beat-NIFTY probability, non-overlapping validation sample counts, paper weights, `Financials` sector exposure (`HDFCBANK`, `ICICIBANK`, `SBIN`), stress loss, and automatic cash scaling. LLMs cannot set or alter any numeric forecast, weight, or verification verdict.
+  - **Python owns all numbers:** `quant.py`, `forecast.py`, and `portfolio.py` compute returns, volatility, 20-trading-session beat-NIFTY probability, non-overlapping validation sample counts, paper weights, `Financials` sector exposure (`HDFCBANK.NS`, `ICICIBANK.NS`, `SBIN.NS`, `BAJFINANCE.NS`, `AXISBANK.NS`), stress loss, and automatic cash scaling. LLMs cannot set or alter any numeric forecast, weight, or verification verdict.
+  - `news_service.py`: Fetches up to 5 latest `yfinance` news headlines per symbol (15-min TTL cache, 5s timeout), sanitizes titles/summaries through `sanitization.py`, and registers citable `EV-news-*` sentences (leaving `filings: unavailable`).
   - `sanitization.py`: Applies to both plain-text Feed items and extracted PDF text. Keeps raw + normalized copy (Unicode NFC/NFKC, strips zero-width chars and HTML comments, decodes HTML). Scans both for instruction-like/injection patterns (English & Hindi), removes only flagged instruction sentences, logs exact removals to `audit.py`, and tags remaining text `UNTRUSTED_SANITIZED`.
   - `pdf_extractor.py` (Stage 4): Extracts text from untrusted PDF uploads with page-level provenance (`page_number`, `EV-<id>#p<page>s<n>`). Malformed, encrypted, or image-only PDFs without OCR support must return explicit errors rather than fabricated extracted text.
   - `evidence_registry.py` & `citations.py`: Splits evidence into sentences (`EV-<id>#s<n>`). Resolves LLM sentence references to exact source text, publisher, URL, and timestamp. Unknown IDs are marked `UNSUPPORTED`. Normalizes numeric tokens (`3.4%` == `3.40%`) and checks basic directionality (`rose`/`fell`) against cited sentences.
@@ -116,11 +123,15 @@ signal-desk/
 |---|---|---|---|
 | `/api/health` | `GET` | — | `{ status: "ok", timestamp }` |
 | `/api/status` | `GET` | — | Provider status, active discovered Gemini model ID, last market refresh, cache age, feed availability, test/security summary, known limitations |
-| `/api/companies` | `GET` | — | Watchlist summary with symbol, sector (`Financials` bucketed), last observed market date, cache/freshness status, latest 20-session probability |
-| `/api/company/{symbol}/analysis` | `GET` | `symbol` (e.g. `HDFCBANK.NS`) | Company metadata, market provenance, Quant metrics, Python Forecast (20-session beat-NIFTY %, non-overlapping sample count, limitations), Bull/Bear/Quant views, Judge thesis (EN + HI), resolved Citations & unsupported-claim count, full Evidence list |
+| `/api/companies` | `GET` | — | 15 NSE equities + 5 Indian indices with symbol, sector (`Financials` bucketed), 30-day `recent_closes`, cache/freshness status, latest 20-session probability |
+| `/api/company/{symbol}/market` | `GET` | `symbol`, `refresh?` | Single instrument EOD provenance, Quant metrics, and historical bars |
+| `/api/market/refresh` | `POST` | — | Force-refresh EOD market data across the watchlist and indices |
+| `/api/company/{symbol}/analysis` | `GET` | `symbol`, `refresh?` | Company metadata, market provenance, Quant metrics, Python Forecast (20-session beat-NIFTY %, non-overlapping sample count, limitations), Bull/Bear/Quant views, Judge thesis (EN + HI), resolved Citations & unsupported-claim count, full Evidence list (EOD + live sanitized news) |
 | `/api/portfolio` | `GET` | — | Paper holdings, weights, cash %, sector exposures (`Financials` aggregated), active constraints, stress scenario result, pre/post forced cash-scaling audit log |
+| `/api/portfolio/simulate` | `POST` | `{ symbols, paper_capital_inr, max_single_position_weight, max_sector_weight, min_cash_weight, max_stress_loss_pct }` | Custom paper allocation simulation enforcing Python limits and stress cash scaling |
 | `/api/feed` | `GET` | — | List of Feed items with trust badge, verification state, sources searched, timestamp |
-| `/api/feed` | `POST` | `{ item_type: "text" \| "url" \| "pdf", headline?, body?, source?, url?, file? }` | Created Feed item (initial state `UNVERIFIED`, `UNTRUSTED_SANITIZED`), page-level PDF provenance or explicit error for malformed/encrypted/image-only PDFs, sanitisation audit summary |
+| `/api/feed` | `POST` | `{ headline, body, source, url? }` | Created plain-text/URL Feed item (`UNVERIFIED`, `UNTRUSTED_SANITIZED`), sanitisation audit summary |
+| `/api/feed/upload-pdf` | `POST` | `multipart/form-data` (`file`, `headline?`, `source?`) | Offline PDF extraction with page-level provenance (`EV-<id>#p<page>s<n>`) or explicit HTTP 400 error for malformed/encrypted/image-only PDFs |
 | `/api/feed/{item_id}/verify` | `POST` | `item_id` | Verification verdict (`VERIFIED` \| `CORROBORATED` \| `UNVERIFIED`), reason, sources searched |
 | `/api/feed/{item_id}/rerun` | `POST` | `item_id`, `{ symbol? }` | Side-by-side `base_thesis` (unchanged) and `scenario_thesis` (with bounded Python overlay delta if applicable), rerun audit record |
 

@@ -193,14 +193,29 @@ export function CompanyPage({
       </div>
 
       <div className="filter-toolbar">
-        <input
-          type="text"
-          aria-label="Filter tickers"
-          placeholder="Filter 15 stocks & 5 indices..."
-          value={symbolFilter}
-          onChange={(e) => setSymbolFilter(e.target.value)}
-          style={{ width: "210px" }}
-        />
+        <div className="search-box" style={{ maxWidth: "230px", flex: "0 1 230px" }}>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <circle cx="11" cy="11" r="8" />
+            <line x1="21" y1="21" x2="16.65" y2="16.65" />
+          </svg>
+          <input
+            type="text"
+            aria-label="Filter tickers"
+            placeholder="Filter tickers..."
+            value={symbolFilter}
+            onChange={(e) => setSymbolFilter(e.target.value)}
+          />
+          {symbolFilter && (
+            <button
+              type="button"
+              className="search-clear"
+              aria-label="Clear ticker filter"
+              onClick={() => setSymbolFilter("")}
+            >
+              ×
+            </button>
+          )}
+        </div>
         <div className="ticker-scroll-strip" role="group" aria-label="Ticker selector">
           {UNIVERSE_SYMBOLS.filter((sym) =>
             sym.toLowerCase().includes(symbolFilter.trim().toLowerCase())
@@ -208,7 +223,7 @@ export function CompanyPage({
             <button
               key={sym}
               type="button"
-              className={`chip-btn mono ${selectedSymbol === sym ? "active" : ""}`}
+              className={`sector-pill mono ${selectedSymbol === sym ? "active" : ""}`}
               aria-pressed={selectedSymbol === sym}
               onClick={() => onChangeSymbol(sym)}
               style={{ whiteSpace: "nowrap" }}

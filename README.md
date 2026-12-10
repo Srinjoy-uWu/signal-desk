@@ -8,7 +8,7 @@
 ## 2. Architecture & Agent Roles
 See [ARCHITECTURE.md](ARCHITECTURE.md) and [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) for the full contract and stage log.
 
-- **Single-Origin Service:** FastAPI (`backend/app/`) exposes `/api/*` and serves the built React + Vite SPA (`frontend/dist/`) from one origin.
+- **Single-Origin Service:** FastAPI (`backend/app/`) exposes `/api/*` and serves the built React + Vite Dark Obsidian Terminal SPA (`frontend/dist/`) with inline SVG sparklines, a sector allocation donut chart, and quick search/sector filters from one origin.
 - **Five UI Screens:** Overview, Company (Debate & Judge, Evidence, Forecast), Portfolio, Shock Lab / Feed, and Status.
 - **Agents (No Numeric Authority):**
   - **Bull Analyst:** Constructive thesis grounded strictly in `EV-<doc>#s<n>` evidence IDs.
@@ -17,15 +17,15 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) and [IMPLEMENTATION_STATUS.md](IMPLEMENTA
   - **Judge:** Synthesizes Bull, Bear, and Quant arguments, lists disagreements and missing evidence, and produces both a plain-language English summary and a Hindi (`Devanagari`) explanation.
 
 ## 3. Data Sources & Terms
-- **Market Data (`yfinance`):** Fetches ~24 months (`period="2y"`) of completed daily EOD candles (`1d_eod`) in batched mode for 15 NSE equities (`HDFCBANK.NS`, `ICICIBANK.NS`, `SBIN.NS`, `RELIANCE.NS`, `INFY.NS`, `TCS.NS`, `LT.NS`, `ITC.NS`, `BHARTIARTL.NS`, `BAJFINANCE.NS`, `HCLTECH.NS`, `HINDUNILVR.NS`, `SUNPHARMA.NS`, `MARUTI.NS`, `AXISBANK.NS`) and 5 Indian indices (`^NSEI`, `^BSESN`, `^NSEBANK`, `^CNXIT`, `^CNXPHARMA`).
+- **Market Data (`yfinance`):** Fetches ~24 months (`period="2y"`) of completed daily EOD candles (`1d_eod`) in batched mode (`yf.download` + startup cache warm-up) for 15 NSE equities (`HDFCBANK.NS`, `ICICIBANK.NS`, `SBIN.NS`, `RELIANCE.NS`, `INFY.NS`, `TCS.NS`, `LT.NS`, `ITC.NS`, `BHARTIARTL.NS`, `BAJFINANCE.NS`, `HCLTECH.NS`, `HINDUNILVR.NS`, `SUNPHARMA.NS`, `MARUTI.NS`, `AXISBANK.NS`) and 5 Indian indices (`^NSEI`, `^BSESN`, `^NSEBANK`, `^CNXIT`, `^CNXPHARMA`).
 - **EOD Disclosure:** Uses completed daily sessions only (dropping incomplete intraday bars before 15:35 IST on trading days). Never relabels EOD data as live/intraday.
 - **Provenance & Caching:** Every response carries `provider`, `symbol`, `retrieved_at_utc`, `observed_market_date`, `currency`, `interval`, `cache_status` (`hit`/`miss`/`stale`/`unavailable`), and `freshness_status`. Disposable caches are stored in the system temp directory (`/tmp` on Linux/Render).
 - **News & Filings:** Live news headlines are fetched via `yfinance`, cached (15-min TTL), sanitized through `sanitization.py`, and registered as citable `EV-news-<idx>#s<n>` sentences (never fabricated if empty/unavailable); regulatory filings remain marked `unavailable`.
 
 ## 4. Models & Provider
 - **SDK & Call Path:** `GeminiProvider` uses `google-genai` (`client.models.list()` and `client.aio.models.generate_content()` only — no tool execution or Interactions API).
-- **Runtime Model Discovery & Fallback:** Discovers available `generateContent`-capable models at runtime, preferring `gemini-3.*` `flash-lite` models first (for higher Free Tier RPD quota), followed by `gemini-3.*` `flash`. Automatically falls back across discovered candidates on `429`, `503` (1s retry + fallback), and `404` (retired for process lifetime).
-- **Budget & Caching:** Bull, Bear, and Quant run with concurrency capped at `2` (`asyncio.Semaphore(2)`), followed by 1 Judge call (4 calls total). Outputs are cached by SHA-256 `evidence_hash` so unchanged packs reuse cached results (`0` repeat calls).
+- **Key-Adaptive Discovery & Fallback:** Discovers available `generateContent`-capable models at runtime scoped by non-secret key fingerprint, ranking stronger/current Flash-Lite and Flash models unlocked by the active key and falling back seamlessly on `429`, `503`, `404`, or timeouts.
+- **Tier-Aware Concurrency & Caching:** Bull, Bear, and Quant run with tier-adaptive concurrency (`2` default, stepping down safely on `429`), followed by 1 Judge call (4 calls total). Outputs are cached by SHA-256 `evidence_hash` so unchanged packs reuse cached results (`0` repeat calls).
 
 ## 5. AI Coding Assistant Disclosure
 - **Tools Used:** Google Antigravity, ChatGPT, and Gemini were used to assist with scaffolding, code generation, test authoring, and documentation during the hackathon.
@@ -70,7 +70,7 @@ Open `http://127.0.0.1:8000`.
 
 ### Automated Tests
 ```powershell
-.\.venv\Scripts\python.exe -m pytest -v   # 52 passed
+.\.venv\Scripts\python.exe -m pytest -v   # 61 passed
 npm --prefix frontend run build          # tsc -b && vite build
 ```
 
@@ -79,6 +79,7 @@ Configured in [render.yaml](render.yaml) as a single free Python web service (`P
 - **Build:** `npm --prefix frontend ci && npm --prefix frontend run build && pip install -r requirements.txt`
 - **Start:** `uvicorn backend.app.main:app --host 0.0.0.0 --port $PORT`
 - Set `GEMINI_API_KEY` in the Render dashboard environment variables.
+- *Note:* Render's free tier spins down after inactivity, so the first request after idle may take ~30–60s on cold start.
 
 ## 10. Submission Links & Demo Assets
 - **Deployed URL:** `[ADD DEPLOYED URL]`
@@ -87,4 +88,4 @@ Configured in [render.yaml](render.yaml) as a single free Python web service (`P
 
 ## 11. Risk Disclaimer & Known Limitations
 - **Not Financial Advice:** SIGNAL DESK is strictly an educational and research prototype using paper positions only.
-- **Known Limitations:** Daily EOD bars only (no live intraday feed); news and regulatory filings feeds are currently unavailable; Render Free instances spin down after 15 minutes of inactivity and use ephemeral `/tmp` caches; Stage 4 Shock Lab state is stored in memory for the demo session.
+- **Known Limitations:** Daily EOD bars only (no live intraday feed); live news is fetched via `yfinance` (sanitized & cached) while regulatory filings remain unavailable; Render Free instances spin down after 15 minutes of inactivity (~30–60s cold start) and use ephemeral `/tmp` caches; Stage 4 Shock Lab state is stored in memory for the demo session.
