@@ -107,6 +107,7 @@ export interface EvidencePack {
 
 export interface ClaimItem {
   text: string;
+  claim_hi?: string;
   evidence_ids: string[];
   claim_type: "fact" | "analysis";
 }
@@ -114,6 +115,7 @@ export interface ClaimItem {
 export interface AnalystArgument {
   role: "bull" | "bear" | "quant";
   stance_summary: string;
+  summary_hi?: string;
   claims: ClaimItem[];
   key_risks: string[];
   assumptions: string[];

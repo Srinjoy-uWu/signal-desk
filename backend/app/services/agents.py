@@ -26,6 +26,7 @@ class ClaimItem(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     text: str
+    claim_hi: str = ""
     evidence_ids: list[str] = Field(default_factory=list)
     claim_type: Literal["fact", "analysis"] = "fact"
 
@@ -37,6 +38,7 @@ class AnalystArgument(BaseModel):
 
     role: Literal["bull", "bear", "quant"]
     stance_summary: str
+    summary_hi: str = ""
     claims: list[ClaimItem] = Field(default_factory=list)
     key_risks: list[str] = Field(default_factory=list)
     assumptions: list[str] = Field(default_factory=list)
@@ -81,28 +83,34 @@ _SHARED_SAFETY_RULE = (
     "4) Explicitly acknowledge unavailable feeds (such as missing news or filings) rather than inventing facts."
 )
 
+_HINDI_ANALYST_RULE = (
+    " 5) Also populate summary_hi (plain, natural Hindi in Devanagari script for a first-time Indian investor) "
+    "and claim_hi on each claim (accurate Hindi translation of text preserving all exact numbers, percentages, and tickers)."
+)
+
 _ANALYST_SYSTEM_PROMPTS: dict[Literal["bull", "bear", "quant"], str] = {
     "bull": (
         "You are the BULL equity research analyst at SIGNAL DESK. "
         "Construct the strongest evidence-grounded constructive case using ONLY the provided EvidencePack. "
-        "Set role='bull'. " + _SHARED_SAFETY_RULE
+        "Set role='bull'. " + _SHARED_SAFETY_RULE + _HINDI_ANALYST_RULE
     ),
     "bear": (
         "You are the BEAR equity research analyst at SIGNAL DESK. "
         "Construct the strongest evidence-grounded skeptical/risk case using ONLY the provided EvidencePack. "
-        "Set role='bear'. " + _SHARED_SAFETY_RULE
+        "Set role='bear'. " + _SHARED_SAFETY_RULE + _HINDI_ANALYST_RULE
     ),
     "quant": (
         "You are the QUANT research analyst at SIGNAL DESK. "
         "Focus strictly on the deterministic Python return, volatility, and relative-performance evidence. "
-        "Set role='quant'. " + _SHARED_SAFETY_RULE
+        "Set role='quant'. " + _SHARED_SAFETY_RULE + _HINDI_ANALYST_RULE
     ),
 }
 
 _JUDGE_SYSTEM_PROMPT = (
     "You are the independent JUDGE at SIGNAL DESK synthesizing the Bull, Bear, and Quant analyst arguments. "
     "Weigh their strengths, key disagreements, risks, and missing evidence. "
-    "Provide a clear plain_language_summary in simple English AND a faithful hindi_explanation in Hindi (Devanagari script). "
+    "Provide a clear plain_language_summary in simple English AND a faithful hindi_explanation in Hindi (Devanagari script), "
+    "plus claim_hi on each cited claim preserving exact numbers and tickers. "
     + _SHARED_SAFETY_RULE
 )
 

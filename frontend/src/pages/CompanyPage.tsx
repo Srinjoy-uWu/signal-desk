@@ -40,6 +40,13 @@ const UNIVERSE_SYMBOLS = [
   "^CNXPHARMA",
 ];
 
+function analystRoleTitle(role: "bull" | "bear" | "quant", isHindi: boolean): string {
+  if (!isHindi) return `${role} Analyst`;
+  if (role === "bull") return "बुल विश्लेषक (Bull)";
+  if (role === "bear") return "बियर विश्लेषक (Bear)";
+  return "क्वांट विश्लेषक (Quant)";
+}
+
 function fmtPct(val: number | null): string {
   if (val === null || Number.isNaN(val)) return "N/A";
   const sign = val > 0 ? "+" : "";
@@ -356,28 +363,60 @@ export function CompanyPage({
               </div>
             </div>
 
-            <div className="nav" style={{ marginBottom: "1rem" }}>
-              <button
-                type="button"
-                className={`nav-btn ${tab === "debate" ? "active" : ""}`}
-                onClick={() => setTab("debate")}
-              >
-                Debate &amp; Judge
-              </button>
-              <button
-                type="button"
-                className={`nav-btn ${tab === "evidence" ? "active" : ""}`}
-                onClick={() => setTab("evidence")}
-              >
-                Evidence ({analysis.evidence_pack.sentences.length})
-              </button>
-              <button
-                type="button"
-                className={`nav-btn ${tab === "forecast" ? "active" : ""}`}
-                onClick={() => setTab("forecast")}
-              >
-                Forecast ({analysis.forecast.probability_pct !== null ? `${analysis.forecast.probability_pct.toFixed(1)}%` : analysis.forecast.status})
-              </button>
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                flexWrap: "wrap",
+                gap: "0.65rem",
+                marginBottom: "1rem",
+              }}
+            >
+              <div className="nav">
+                <button
+                  type="button"
+                  className={`nav-btn ${tab === "debate" ? "active" : ""}`}
+                  onClick={() => setTab("debate")}
+                >
+                  Debate &amp; Judge
+                </button>
+                <button
+                  type="button"
+                  className={`nav-btn ${tab === "evidence" ? "active" : ""}`}
+                  onClick={() => setTab("evidence")}
+                >
+                  Evidence ({analysis.evidence_pack.sentences.length})
+                </button>
+                <button
+                  type="button"
+                  className={`nav-btn ${tab === "forecast" ? "active" : ""}`}
+                  onClick={() => setTab("forecast")}
+                >
+                  Forecast ({analysis.forecast.probability_pct !== null ? `${analysis.forecast.probability_pct.toFixed(1)}%` : analysis.forecast.status})
+                </button>
+              </div>
+
+              {tab === "debate" && (
+                <div className="sector-pills" role="group" aria-label="Debate language toggle">
+                  <button
+                    type="button"
+                    className={`sector-pill ${!showHindiJudge ? "active" : ""}`}
+                    aria-pressed={!showHindiJudge}
+                    onClick={() => setShowHindiJudge(false)}
+                  >
+                    English
+                  </button>
+                  <button
+                    type="button"
+                    className={`sector-pill ${showHindiJudge ? "active" : ""}`}
+                    aria-pressed={showHindiJudge}
+                    onClick={() => setShowHindiJudge(true)}
+                  >
+                    हिंदी (Hindi)
+                  </button>
+                </div>
+              )}
             </div>
 
             {tab === "debate" && (
@@ -394,14 +433,14 @@ export function CompanyPage({
                   <>
                     <div className="card judge-card" style={{ marginBottom: "1rem" }}>
                       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.5rem", marginBottom: "0.5rem" }}>
-                        <h2 style={{ margin: 0 }}>Judge Synthesis ({analysis.model_used})</h2>
-                        <button
-                          type="button"
-                          className="nav-btn active"
-                          onClick={() => setShowHindiJudge((prev) => !prev)}
-                        >
-                          {showHindiJudge ? "Show Plain English" : "सरल हिंदी में देखें (Hindi)"}
-                        </button>
+                        <h2 style={{ margin: 0 }}>
+                          {showHindiJudge
+                            ? `जज सारांश (Judge Synthesis · ${analysis.model_used})`
+                            : `Judge Synthesis (${analysis.model_used})`}
+                        </h2>
+                        <span className="badge">
+                          {showHindiJudge ? "सरल हिंदी मोड" : "English Mode"}
+                        </span>
                       </div>
                       <p>{analysis.debate.judge.balanced_thesis}</p>
                       <div className="empty-state" style={{ marginTop: "0.75rem" }}>
@@ -426,7 +465,11 @@ export function CompanyPage({
                             onClick={() => setShowJudgeClaims((prev) => !prev)}
                           >
                             {showJudgeClaims
-                              ? `Hide Judge Claims & Citations (${analysis.debate.judge.claims.length}) ▴`
+                              ? showHindiJudge
+                                ? `जज के दावे छिपाएँ (${analysis.debate.judge.claims.length}) ▴`
+                                : `Hide Judge Claims & Citations (${analysis.debate.judge.claims.length}) ▴`
+                              : showHindiJudge
+                              ? `जज के दावे और प्रमाण (${analysis.debate.judge.claims.length}) ▾`
                               : `Judge Claims & Citations (${analysis.debate.judge.claims.length} claims) ▾`}
                           </button>
 
@@ -436,7 +479,7 @@ export function CompanyPage({
                                 <li key={idx} className="status-item" style={{ display: "block" }}>
                                   <div>
                                     <span className="badge" style={{ opacity: 0.75 }}>{c.claim_type === "fact" ? "Fact" : "Analysis"}</span>{" "}
-                                    {c.text}
+                                    {showHindiJudge && c.claim_hi ? c.claim_hi : c.text}
                                   </div>
                                   <CitationTrace
                                     evidenceIds={c.evidence_ids}
@@ -470,8 +513,8 @@ export function CompanyPage({
                             }
                           >
                             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem" }}>
-                              <h2 style={{ textTransform: "uppercase", margin: 0 }}>
-                                {a.role} Analyst
+                              <h2 style={{ textTransform: showHindiJudge ? "none" : "uppercase", margin: 0 }}>
+                                {analystRoleTitle(a.role, showHindiJudge)}
                               </h2>
                               <div style={{ display: "flex", gap: "0.3rem" }}>
                                 <span className="badge">{a.claims.length} claims</span>
@@ -481,12 +524,12 @@ export function CompanyPage({
                               </div>
                             </div>
                             <p className="muted" style={{ marginTop: "0.45rem" }}>
-                              {a.stance_summary}
+                              {showHindiJudge && a.summary_hi ? a.summary_hi : a.stance_summary}
                             </p>
 
                             {isOpen && (
                               <div style={{ marginTop: "0.65rem", paddingTop: "0.65rem", borderTop: "1px solid var(--border)" }}>
-                                <strong>Claims</strong>
+                                <strong>{showHindiJudge ? "मुख्य तर्क (Claims)" : "Claims"}</strong>
                                 <ul className="status-list">
                                   {a.claims.map((c, idx) => (
                                     <li key={idx} className="status-item" style={{ display: "block" }}>
@@ -494,7 +537,7 @@ export function CompanyPage({
                                         <span className="badge" style={{ opacity: 0.75 }}>
                                           {c.claim_type === "fact" ? "Fact" : "Analysis"}
                                         </span>{" "}
-                                        {c.text}
+                                        {showHindiJudge && c.claim_hi ? c.claim_hi : c.text}
                                       </div>
                                       <CitationTrace
                                         evidenceIds={c.evidence_ids}
@@ -506,14 +549,21 @@ export function CompanyPage({
                                 </ul>
                                 {a.key_risks.length > 0 && (
                                   <p className="muted" style={{ marginTop: "0.55rem", marginBottom: 0 }}>
-                                    <strong>Risks:</strong> {a.key_risks.join("; ")}
+                                    <strong>{showHindiJudge ? "प्रमुख जोखिम (Risks):" : "Risks:"}</strong>{" "}
+                                    {a.key_risks.join("; ")}
                                   </p>
                                 )}
                               </div>
                             )}
 
                             <div className="expander-hint">
-                              {isOpen ? "Hide claims & risks ▴" : "Click to view claims & risks ▾"}
+                              {isOpen
+                                ? showHindiJudge
+                                  ? "तर्क और जोखिम छिपाएँ ▴"
+                                  : "Hide claims & risks ▴"
+                                : showHindiJudge
+                                ? "तर्क और जोखिम देखने के लिए क्लिक करें ▾"
+                                : "Click to view claims & risks ▾"}
                             </div>
                           </div>
                         );
