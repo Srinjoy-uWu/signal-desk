@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { getHealth, getStatus } from "./api/client";
 import { DisclaimerBanner } from "./components/DisclaimerBanner";
+import { LogoIcon } from "./components/LogoIcon";
 import { CompanyPage } from "./pages/CompanyPage";
 import { OverviewPage } from "./pages/OverviewPage";
 import { PortfolioPage } from "./pages/PortfolioPage";
@@ -146,8 +147,8 @@ export function App() {
       <div className="app-shell">
         <aside className="sidebar">
           <div>
-            <div className="brand">
-              <div className="brand-mark">SD</div>
+            <div className="brand-lockup">
+              <LogoIcon size={32} />
               <div>
                 <span className="brand-title">SIGNAL DESK</span>
                 <span className="brand-sub">AI Research Terminal</span>
@@ -180,6 +181,10 @@ export function App() {
 
         <div className="main-area">
           <header className="topbar">
+            <div className="mobile-brand-lockup">
+              <LogoIcon size={24} />
+              <span className="brand-title">SIGNAL DESK</span>
+            </div>
             <div className="topbar-jump">
               <label htmlFor="global-ticker-jump" className="muted" style={{ whiteSpace: "nowrap" }}>
                 Quick Jump:
