@@ -841,3 +841,137 @@ input[type="checkbox"] {
     display: none;
   }
 }
+
+/* ======================================================================
+   Clean Institutional Light Mode ([data-theme="light"])
+   ====================================================================== */
+[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f8fafc;
+  --surface: #ffffff;
+  --surface-alt: #f1f5f9;
+  --border: #e2e8f0;
+  --border-strong: #cbd5e1;
+  --border-hover: #94a3b8;
+  --text: #0f172a;
+  --text-secondary: #475569;
+  --muted: #64748b;
+  --muted-dim: #64748b;
+  --accent: #2563eb;
+  --accent-hover: #1d4ed8;
+  --accent-soft: rgba(37, 99, 235, 0.1);
+  --accent-border: rgba(37, 99, 235, 0.35);
+  --warn-bg: rgba(245, 158, 11, 0.14);
+  --warn-border: #f59e0b;
+  --warn-text: #b45309;
+  --ok-bg: rgba(5, 150, 105, 0.1);
+  --ok-text: #059669;
+  --rose-bg: rgba(220, 38, 38, 0.1);
+  --rose-text: #dc2626;
+  --emerald: #059669;
+  --rose: #dc2626;
+  --blue: #2563eb;
+  --gold: #d97706;
+  --shadow-card: 0 2px 12px rgba(15, 23, 42, 0.06);
+}
+
+[data-theme="light"] body {
+  background: radial-gradient(circle at 50% 0%, rgba(37, 99, 235, 0.05), transparent 60%), var(--bg);
+}
+
+[data-theme="light"] a {
+  color: #2563eb;
+}
+
+[data-theme="light"] a:hover {
+  color: #1d4ed8;
+}
+
+[data-theme="light"] code {
+  background: #f1f5f9;
+  border-color: #cbd5e1;
+  color: #0f172a;
+}
+
+[data-theme="light"] .disclaimer-banner {
+  background: #fffbeb;
+  border-bottom-color: #f59e0b;
+  color: #92400e;
+}
+
+[data-theme="light"] .sidebar {
+  background: #ffffff;
+}
+
+[data-theme="light"] .topbar {
+  background: rgba(255, 255, 255, 0.92);
+}
+
+[data-theme="light"] .nav-btn.active {
+  background: rgba(37, 99, 235, 0.1);
+  color: #1d4ed8;
+  box-shadow: none;
+}
+
+[data-theme="light"] .btn-outline:hover:not(:disabled) {
+  background: #e2e8f0;
+}
+
+[data-theme="light"] .kpi-tile,
+[data-theme="light"] .card,
+[data-theme="light"] .filter-toolbar {
+  background: #ffffff;
+}
+
+[data-theme="light"] .clickable-card:hover {
+  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.08);
+}
+
+[data-theme="light"] .analyst-card.bull {
+  background: linear-gradient(180deg, rgba(5, 150, 105, 0.05) 0%, #ffffff 45%);
+}
+
+[data-theme="light"] .analyst-card.bear {
+  background: linear-gradient(180deg, rgba(220, 38, 38, 0.05) 0%, #ffffff 45%);
+}
+
+[data-theme="light"] .analyst-card.quant {
+  background: linear-gradient(180deg, rgba(37, 99, 235, 0.05) 0%, #ffffff 45%);
+}
+
+[data-theme="light"] .judge-card {
+  background: linear-gradient(180deg, rgba(37, 99, 235, 0.06) 0%, #ffffff 60%);
+}
+
+[data-theme="light"] .case-panel-base {
+  background: linear-gradient(180deg, rgba(5, 150, 105, 0.05) 0%, #f1f5f9 55%);
+}
+
+[data-theme="light"] .case-panel-scenario {
+  background: linear-gradient(180deg, rgba(245, 158, 11, 0.09) 0%, #fffbeb 55%);
+}
+
+[data-theme="light"] .sector-pills {
+  background: #f1f5f9;
+}
+
+[data-theme="light"] .sector-pill:hover {
+  background: rgba(15, 23, 42, 0.05);
+}
+
+[data-theme="light"] .chip-btn.active {
+  color: #1d4ed8;
+}
+
+[data-theme="light"] table tbody tr:hover {
+  background: rgba(15, 23, 42, 0.03);
+}
+
+[data-theme="light"] .expander-hint {
+  color: var(--accent);
+}
+
+[data-theme="light"] .skeleton-box {
+  background: linear-gradient(90deg, #e2e8f0 25%, #f1f5f9 50%, #e2e8f0 75%);
+  background-size: 200% 100%;
+}

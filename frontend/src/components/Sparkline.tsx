@@ -41,7 +41,7 @@ export function Sparkline({
     .map((p) => `${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
     .join(" L ")} L ${last.x.toFixed(1)} ${(height - padY).toFixed(1)} Z`;
 
-  const stroke = positive ? "#00c896" : "#ff4d6d";
+  const stroke = positive ? "var(--emerald)" : "var(--rose)";
 
   return (
     <svg
