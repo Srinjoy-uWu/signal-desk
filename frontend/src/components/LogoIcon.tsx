@@ -29,21 +29,21 @@ export function LogoIcon({ className = "", size = 32 }: LogoIconProps) {
         </linearGradient>
       </defs>
 
-      {/* Outer geometric S-ribbon */}
+      {/* Left/Top-Outer S-ribbon ending at bottom-left signal tip */}
       <path
-        d="M 65 18 H 43 C 33 18 28 24 26 33 L 23 44 C 21 50 24 55 31 58 L 57 70 C 61 72 62 76 59 80 C 56 83 51 84 44 84 H 36"
+        d="M 64 16 H 44 C 35 16 28 23 26 35 C 25 42 26 46 33 50 L 54 60 L 46 71 L 33 64 L 18 84"
         stroke="url(#logo-signal-gradient)"
-        strokeWidth="8.5"
+        strokeWidth="7.5"
         strokeLinecap="butt"
         strokeLinejoin="miter"
         strokeMiterlimit="4"
       />
 
-      {/* Interlocking upward signal waveform */}
+      {/* Top-Right signal tip weaving into Right/Bottom-Outer S-ribbon */}
       <path
-        d="M 22 84 L 36 62 L 48 68 L 57 54 L 35 43 L 43 30 H 58 L 71 18"
+        d="M 78 16 L 66 34 L 51 27 H 42 C 38 27 36 31 37 35 C 38 38 41 40 46 42 L 66 52 C 72 55 73 61 68 69 L 60 80 C 57 83 53 84 46 84 H 34"
         stroke="url(#logo-signal-gradient)"
-        strokeWidth="8.5"
+        strokeWidth="7.5"
         strokeLinecap="butt"
         strokeLinejoin="miter"
         strokeMiterlimit="4"
