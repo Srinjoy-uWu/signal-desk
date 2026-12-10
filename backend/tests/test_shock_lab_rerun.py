@@ -17,6 +17,7 @@ from backend.app.services.agents import (
     JudgeSynthesis,
 )
 from backend.app.services.market_service import MarketService, get_market_service
+from backend.app.services.news_service import NewsService, get_news_service
 from backend.app.services.shock_lab import ShockLabService, get_shock_lab_service
 
 
@@ -94,6 +95,8 @@ def _setup_client(tmp_path: Path):
     app.dependency_overrides[get_market_service] = lambda: m_svc
     app.dependency_overrides[get_debate_orchestrator] = lambda: orch
     app.dependency_overrides[get_shock_lab_service] = lambda: shock_svc
+    news_svc = NewsService(fetcher=lambda s, c: [], audit_log=AuditLog())
+    app.dependency_overrides[get_news_service] = lambda: news_svc
     return TestClient(app), llm
 
 

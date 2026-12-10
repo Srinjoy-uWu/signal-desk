@@ -71,6 +71,7 @@ export interface InstrumentSnapshot {
   error: string | null;
   metrics: QuantMetrics;
   forecast: ForecastResult | null;
+  recent_closes?: number[];
   bars: MarketBar[];
 }
 

@@ -8,6 +8,7 @@ from pydantic import BaseModel
 from backend.app.api.analysis import get_debate_orchestrator
 from backend.app.services.agents import DebateOrchestrator
 from backend.app.services.market_service import MarketService, get_market_service
+from backend.app.services.news_service import NewsService, get_news_service
 from backend.app.services.pdf_extractor import PDFExtractionError
 from backend.app.services.shock_lab import (
     FeedItem,
@@ -103,6 +104,7 @@ async def rerun_feed_item(
     service: ShockLabService = Depends(get_shock_lab_service),
     market_service: MarketService = Depends(get_market_service),
     orchestrator: DebateOrchestrator = Depends(get_debate_orchestrator),
+    news_service: NewsService = Depends(get_news_service),
 ) -> ShockRerunResponse:
     """Run side-by-side Base vs Scenario rerun reusing cached Base analyst outputs."""
     if service.get_item(item_id) is None:
@@ -113,4 +115,5 @@ async def rerun_feed_item(
         symbol=target_symbol,
         market_service=market_service,
         orchestrator=orchestrator,
+        news_service=news_service,
     )

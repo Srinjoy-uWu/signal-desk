@@ -14,11 +14,18 @@ SECTOR_MAP: dict[str, str] = {
     "HDFCBANK.NS": "Financials",
     "ICICIBANK.NS": "Financials",
     "SBIN.NS": "Financials",
+    "BAJFINANCE.NS": "Financials",
+    "AXISBANK.NS": "Financials",
     "RELIANCE.NS": "Energy & Telecom",
+    "BHARTIARTL.NS": "Energy & Telecom",
     "INFY.NS": "Information Technology",
     "TCS.NS": "Information Technology",
+    "HCLTECH.NS": "Information Technology",
     "LT.NS": "Industrials",
     "ITC.NS": "Consumer Staples",
+    "HINDUNILVR.NS": "Consumer Staples",
+    "SUNPHARMA.NS": "Healthcare & Pharma",
+    "MARUTI.NS": "Automobiles",
 }
 
 

@@ -6,10 +6,13 @@ from datetime import datetime, timezone
 import hashlib
 import json
 import re
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 from pydantic import BaseModel, Field
 
 from backend.app.services.market_service import InstrumentSnapshot
+
+if TYPE_CHECKING:
+    from backend.app.services.news_service import NewsFetchResult
 
 
 SourceCategory = Literal["market_data", "quant_metric", "news", "filing"]
@@ -122,14 +125,29 @@ def compute_evidence_hash(
 def build_evidence_pack(
     snapshot: InstrumentSnapshot,
     benchmark_snapshot: InstrumentSnapshot | None = None,
+    news_result: NewsFetchResult | None = None,
 ) -> EvidencePack:
-    """Deterministically build an EvidencePack from Stage 1 market provenance and Python quant."""
+    """Deterministically build an EvidencePack from Stage 1 market provenance, Python quant, and live news."""
     trust: TrustLabel = "FIXTURE" if snapshot.is_fixture else "VERIFIED_MARKET_DATA"
     sentences: list[EvidenceSentence] = []
     unavailable_feeds = [
-        "news: unavailable (best-effort news adapter not connected; no synthetic news generated)",
         "filings: unavailable (best-effort regulatory filings adapter not connected)",
     ]
+    if news_result is None:
+        unavailable_feeds.insert(
+            0,
+            "news: unavailable (best-effort news adapter not connected; no synthetic news generated)",
+        )
+    elif news_result.error:
+        unavailable_feeds.insert(
+            0,
+            f"news: unavailable ({news_result.error})",
+        )
+    elif not news_result.items:
+        unavailable_feeds.insert(
+            0,
+            "news: No recent news headlines were returned by Yahoo Finance for this ticker.",
+        )
 
     if snapshot.freshness_status == "unavailable" or snapshot.metrics.latest_close is None:
         unavailable_feeds.append(
@@ -238,6 +256,22 @@ def build_evidence_pack(
                 trust_label=bm_trust,
             )
         )
+
+    if news_result is not None and news_result.items:
+        for idx, item in enumerate(news_result.items, start=1):
+            sentences.extend(
+                register_document_sentences(
+                    doc_id=f"news-{idx}",
+                    text=item.sanitized_text,
+                    title=item.title,
+                    publisher=item.publisher,
+                    canonical_url=item.url,
+                    retrieved_at_utc=news_result.fetched_at_utc,
+                    observed_published_at=item.published_at,
+                    source_category="news",
+                    trust_label="UNTRUSTED_SANITIZED",
+                )
+            )
 
     return EvidencePack(
         symbol=snapshot.symbol,

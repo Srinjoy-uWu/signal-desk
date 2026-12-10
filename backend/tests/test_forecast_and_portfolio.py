@@ -162,6 +162,27 @@ def test_financials_bucket_aggregation_and_constraints() -> None:
     assert all(h.weight <= 0.25 + 1e-4 for h in portfolio.holdings)
 
 
+def test_expanded_financials_tickers_aggregate_under_35_pct_cap() -> None:
+    snaps = [
+        _fixture_snapshot("HDFCBANK.NS", sector_vol=15.0),
+        _fixture_snapshot("BAJFINANCE.NS", sector_vol=15.0),
+        _fixture_snapshot("AXISBANK.NS", sector_vol=15.0),
+        _fixture_snapshot("SUNPHARMA.NS", sector_vol=22.0),
+        _fixture_snapshot("MARUTI.NS", sector_vol=22.0),
+    ]
+    constraints = PortfolioConstraints(
+        max_single_position_weight=0.25,
+        max_sector_weight=0.35,
+        min_cash_weight=0.15,
+        max_stress_loss_pct=0.20,
+    )
+    portfolio = build_paper_portfolio(snaps, constraints=constraints)
+    assert portfolio.constraints_valid is True
+    fin = next(s for s in portfolio.sector_exposures if s.sector == "Financials")
+    assert set(fin.symbols) == {"HDFCBANK.NS", "BAJFINANCE.NS", "AXISBANK.NS"}
+    assert fin.weight <= 0.35 + 1e-4
+
+
 def test_stress_breach_forces_cash_scaling_and_records_audit() -> None:
     # 85% equity with -10%/-15% shock will exceed max_stress_loss_pct=0.05 (5%)
     snaps = [

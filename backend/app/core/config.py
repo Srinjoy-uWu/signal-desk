@@ -28,7 +28,13 @@ class Settings(BaseSettings):
     market_history_period: str = "2y"
     benchmark_symbol: str = "^NSEI"
     initial_instruments: tuple[str, ...] = ("HDFCBANK.NS", "^NSEI")
-    index_symbols: tuple[str, ...] = ("^NSEI", "^CNX100", "^NSEBANK")
+    index_symbols: tuple[str, ...] = (
+        "^NSEI",
+        "^BSESN",
+        "^NSEBANK",
+        "^CNXIT",
+        "^CNXPHARMA",
+    )
     portfolio_watchlist: tuple[str, ...] = (
         "HDFCBANK.NS",
         "ICICIBANK.NS",
@@ -38,6 +44,23 @@ class Settings(BaseSettings):
         "TCS.NS",
         "LT.NS",
         "ITC.NS",
+    )
+    watchlist_symbols: tuple[str, ...] = (
+        "HDFCBANK.NS",
+        "ICICIBANK.NS",
+        "SBIN.NS",
+        "RELIANCE.NS",
+        "INFY.NS",
+        "TCS.NS",
+        "LT.NS",
+        "ITC.NS",
+        "BHARTIARTL.NS",
+        "BAJFINANCE.NS",
+        "HCLTECH.NS",
+        "HINDUNILVR.NS",
+        "SUNPHARMA.NS",
+        "MARUTI.NS",
+        "AXISBANK.NS",
     )
 
     # Risk-managed paper portfolio constraints (Stage 3)

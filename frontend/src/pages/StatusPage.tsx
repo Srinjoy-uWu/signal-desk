@@ -79,7 +79,17 @@ export function StatusPage({ health, status, error }: StatusPageProps) {
                     <strong>{p.name}</strong>
                     <div className="muted">{p.detail}</div>
                   </div>
-                  <span className="badge">{p.status}</span>
+                  <span
+                    className={`badge ${
+                      p.status === "healthy" || p.status === "available" || p.status === "live"
+                        ? "badge-ok"
+                        : p.status === "degraded" || p.status === "unavailable"
+                        ? "badge-warn"
+                        : ""
+                    }`}
+                  >
+                    {p.status}
+                  </span>
                 </li>
               ))}
             </ul>

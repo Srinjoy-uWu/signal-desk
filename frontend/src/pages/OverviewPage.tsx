@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { getCompaniesOverview, getPaperPortfolio, refreshMarketData } from "../api/client";
+import { Sparkline } from "../components/Sparkline";
 import { TrustBadge } from "../components/TrustBadge";
 import type {
   InstrumentSnapshot,
@@ -14,6 +15,17 @@ interface OverviewPageProps {
   onSelectCompany: (symbol: string) => void;
   onOpenPortfolio: () => void;
 }
+
+const SECTOR_FILTERS: { key: string; label: string; match: (sector?: string | null) => boolean }[] = [
+  { key: "all", label: "All", match: () => true },
+  { key: "financials", label: "Financials", match: (s) => (s ?? "").toLowerCase().includes("financial") },
+  { key: "it", label: "IT", match: (s) => (s ?? "").toLowerCase().includes("technology") },
+  { key: "energy", label: "Energy", match: (s) => (s ?? "").toLowerCase().includes("energy") },
+  { key: "auto", label: "Auto", match: (s) => (s ?? "").toLowerCase().includes("auto") },
+  { key: "consumer", label: "Consumer", match: (s) => (s ?? "").toLowerCase().includes("consumer") },
+  { key: "healthcare", label: "Healthcare", match: (s) => (s ?? "").toLowerCase().includes("health") || (s ?? "").toLowerCase().includes("pharma") },
+  { key: "industrials", label: "Industrials", match: (s) => (s ?? "").toLowerCase().includes("industrial") },
+];
 
 function fmtPct(val: number | null): string {
   if (val === null || Number.isNaN(val)) return "N/A";
@@ -45,7 +57,7 @@ function SwipableDeck({
     return (
       <div className="card">
         <h2>{title}</h2>
-        <div className="empty-state">No instruments available in this deck.</div>
+        <div className="empty-state">No instruments match the current filter.</div>
       </div>
     );
   }
@@ -89,15 +101,33 @@ function SwipableDeck({
     >
       <div className="deck-header">
         <div>
-          <span className="muted" style={{ fontWeight: 700, textTransform: "uppercase", fontSize: "0.75rem", letterSpacing: "0.04em" }}>
+          <span
+            className="muted"
+            style={{
+              fontWeight: 700,
+              textTransform: "uppercase",
+              fontSize: "0.74rem",
+              letterSpacing: "0.05em",
+            }}
+          >
             {title} ({safeIdx + 1} / {items.length})
           </span>
         </div>
         <div className="deck-controls" onClick={(e) => e.stopPropagation()}>
-          <button type="button" className="btn-outline" onClick={goPrev} aria-label={`Previous ${title}`}>
+          <button
+            type="button"
+            className="btn-outline"
+            onClick={goPrev}
+            aria-label={`Previous ${title}`}
+          >
             ←
           </button>
-          <button type="button" className="btn-outline" onClick={goNext} aria-label={`Next ${title}`}>
+          <button
+            type="button"
+            className="btn-outline"
+            onClick={goNext}
+            aria-label={`Next ${title}`}
+          >
             →
           </button>
           <button
@@ -110,11 +140,19 @@ function SwipableDeck({
         </div>
       </div>
 
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "0.5rem", flexWrap: "wrap" }}>
+      <div
+        style={{
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "flex-start",
+          gap: "0.5rem",
+          flexWrap: "wrap",
+        }}
+      >
         <div>
           <h2 style={{ marginBottom: "0.2rem" }}>{inst.name}</h2>
           <div style={{ display: "flex", gap: "0.35rem", flexWrap: "wrap" }}>
-            <span className="badge">{inst.symbol}</span>
+            <span className="badge mono">{inst.symbol}</span>
             {inst.sector && <span className="badge">{inst.sector}</span>}
           </div>
         </div>
@@ -134,20 +172,38 @@ function SwipableDeck({
         <>
           <div className="deck-price-row">
             <div>
-              <div className="muted" style={{ fontSize: "0.78rem" }}>
+              <div className="muted" style={{ fontSize: "0.76rem" }}>
                 Latest EOD Close ({inst.observed_market_date ?? "N/A"})
               </div>
-              <div className="deck-price">
-                {inst.currency} {inst.metrics.latest_close.toFixed(2)}
+              <div style={{ display: "flex", alignItems: "center", gap: "0.6rem", flexWrap: "wrap" }}>
+                <div className="deck-price">
+                  {inst.currency} {inst.metrics.latest_close.toFixed(2)}
+                </div>
+                <span
+                  className={`${dailyBadgeClass} num`}
+                  style={{ fontSize: "0.82rem", padding: "0.22rem 0.65rem" }}
+                >
+                  {fmtPct(daily)}
+                </span>
               </div>
             </div>
-            <span className={dailyBadgeClass} style={{ fontSize: "0.85rem", padding: "0.25rem 0.7rem" }}>
-              Daily {fmtPct(daily)}
-            </span>
+            <Sparkline
+              values={inst.recent_closes}
+              positive={(daily ?? 0) >= 0}
+              height={44}
+              width={150}
+            />
           </div>
 
           {expanded && (
-            <ul className="status-list" style={{ marginTop: "0.75rem", paddingTop: "0.65rem", borderTop: "1px solid var(--border)" }}>
+            <ul
+              className="status-list"
+              style={{
+                marginTop: "0.65rem",
+                paddingTop: "0.65rem",
+                borderTop: "1px solid var(--border)",
+              }}
+            >
               <li className="status-item">
                 <span>Cumulative Return</span>
                 <strong className="num">{fmtPct(inst.metrics.cumulative_return_pct)}</strong>
@@ -158,7 +214,9 @@ function SwipableDeck({
               </li>
               <li className="status-item">
                 <span>Relative Perf vs {benchmarkSymbol}</span>
-                <strong className="num">{fmtPct(inst.metrics.relative_performance_vs_benchmark_pct)}</strong>
+                <strong className="num">
+                  {fmtPct(inst.metrics.relative_performance_vs_benchmark_pct)}
+                </strong>
               </li>
               <li className="status-item">
                 <span>Observations</span>
@@ -166,7 +224,9 @@ function SwipableDeck({
               </li>
               <li className="status-item">
                 <span>Provider / Interval</span>
-                <span>{inst.provider} · {inst.interval}</span>
+                <span>
+                  {inst.provider} · {inst.interval}
+                </span>
               </li>
             </ul>
           )}
@@ -203,6 +263,8 @@ export function OverviewPage({
   const [portfolio, setPortfolio] = useState<PaperPortfolioResponse | null>(null);
   const [companyIdx, setCompanyIdx] = useState(0);
   const [indexIdx, setIndexIdx] = useState(0);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [sectorFilter, setSectorFilter] = useState("all");
   const [loading, setLoading] = useState(true);
   const [marketError, setMarketError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -233,23 +295,41 @@ export function OverviewPage({
   }, []);
 
   const instruments = overview?.instruments ?? [];
-  const equities = instruments.filter(
-    (i) => i.asset_type !== "index" && !i.symbol.startsWith("^")
+  const allEquities = useMemo(
+    () => instruments.filter((i) => i.asset_type !== "index" && !i.symbol.startsWith("^")),
+    [instruments]
   );
-  const indices = instruments.filter(
-    (i) => i.asset_type === "index" || i.symbol.startsWith("^")
+  const indices = useMemo(
+    () => instruments.filter((i) => i.asset_type === "index" || i.symbol.startsWith("^")),
+    [instruments]
   );
-  const activeCompany = equities[Math.min(companyIdx, Math.max(0, equities.length - 1))];
+
+  const filteredEquities = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const sectorRule = SECTOR_FILTERS.find((f) => f.key === sectorFilter) ?? SECTOR_FILTERS[0];
+    return allEquities.filter((item) => {
+      if (!sectorRule.match(item.sector)) return false;
+      if (!q) return true;
+      return (
+        item.symbol.toLowerCase().includes(q) ||
+        item.name.toLowerCase().includes(q) ||
+        (item.sector ?? "").toLowerCase().includes(q)
+      );
+    });
+  }, [allEquities, searchQuery, sectorFilter]);
+
+  const activeCompany =
+    filteredEquities[Math.min(companyIdx, Math.max(0, filteredEquities.length - 1))];
   const activeForecast = activeCompany?.forecast ?? null;
 
   return (
     <section>
       <div className="page-header">
         <div>
-          <h1>Overview</h1>
+          <h1>Market Overview</h1>
           <p>
-            Swipable NSE watchlist &amp; benchmark decks, reactive 20-session
-            forecasts, and paper portfolio risk summary.
+            15 NSE equities &amp; 5 benchmark indices with 30-session sparklines,
+            reactive 20-session forecasts, and paper portfolio risk summary.
           </p>
         </div>
         <button
@@ -262,16 +342,91 @@ export function OverviewPage({
         </button>
       </div>
 
+      {/* KPI Bento Strip */}
+      <div className="kpi-strip">
+        <div className="kpi-tile">
+          <span className="kpi-label">Universe Coverage</span>
+          <span className="kpi-value">
+            {allEquities.length} NSE · {indices.length} Indices
+          </span>
+          <span className="muted">Completed EOD bars only</span>
+        </div>
+        <div className="kpi-tile">
+          <span className="kpi-label">
+            Active Focus {activeCompany ? `(${activeCompany.symbol})` : ""}
+          </span>
+          <span className="kpi-value">
+            {activeCompany?.metrics.latest_close != null
+              ? `${activeCompany.currency} ${activeCompany.metrics.latest_close.toFixed(2)}`
+              : "—"}
+          </span>
+          <span className="muted num">
+            Daily {fmtPct(activeCompany?.metrics.daily_return_pct ?? null)}
+          </span>
+        </div>
+        <div className="kpi-tile">
+          <span className="kpi-label">20-Session Beat Prob</span>
+          <span className="kpi-value">
+            {activeForecast?.probability_pct != null
+              ? `${activeForecast.probability_pct.toFixed(1)}%`
+              : "—"}
+          </span>
+          <span className="muted">
+            {activeForecast ? `${activeForecast.status} · Python` : "Select equity"}
+          </span>
+        </div>
+        <div className="kpi-tile">
+          <span className="kpi-label">Paper Portfolio CASH</span>
+          <span className="kpi-value">
+            {portfolio ? `${(portfolio.cash_weight * 100).toFixed(1)}%` : "—"}
+          </span>
+          <span className="muted">
+            {portfolio?.constraints_valid ? "All risk caps valid" : "Checking limits"}
+          </span>
+        </div>
+      </div>
+
       {marketError && (
-        <div className="card" style={{ marginBottom: "1rem" }}>
+        <div className="card error-banner" style={{ marginBottom: "0.9rem" }}>
           <div className="empty-state">
             Market overview unavailable: {marketError}
           </div>
         </div>
       )}
 
+      {/* Search & Sector Filter Toolbar */}
+      <div className="filter-toolbar">
+        <input
+          type="text"
+          aria-label="Search 15 NSE stocks"
+          placeholder="Search 15 NSE stocks (e.g. HDFCBANK, INFY, Pharma)..."
+          value={searchQuery}
+          onChange={(e) => {
+            setSearchQuery(e.target.value);
+            setCompanyIdx(0);
+          }}
+          style={{ minWidth: "240px", flex: "1 1 240px" }}
+        />
+        <div className="sector-pills" role="group" aria-label="Sector filter">
+          {SECTOR_FILTERS.map((f) => (
+            <button
+              key={f.key}
+              type="button"
+              className={`chip-btn ${sectorFilter === f.key ? "active" : ""}`}
+              aria-pressed={sectorFilter === f.key}
+              onClick={() => {
+                setSectorFilter(f.key);
+                setCompanyIdx(0);
+              }}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
       {loading && !overview ? (
-        <div className="two-col-split" style={{ marginBottom: "1rem" }}>
+        <div className="two-col-split" style={{ marginBottom: "0.9rem" }}>
           <div className="card">
             <div className="muted" style={{ marginBottom: "0.6rem", fontWeight: 600 }}>
               Loading watchlist company deck...
@@ -286,10 +441,10 @@ export function OverviewPage({
           </div>
         </div>
       ) : (
-        <div className="two-col-split" style={{ marginBottom: "1rem" }}>
+        <div className="two-col-split" style={{ marginBottom: "0.9rem" }}>
           <SwipableDeck
             title="Watchlist Companies"
-            items={equities}
+            items={filteredEquities}
             activeIdx={companyIdx}
             onChangeIdx={setCompanyIdx}
             onInspect={onSelectCompany}
@@ -311,7 +466,14 @@ export function OverviewPage({
           className={`card ${activeCompany ? "clickable-card" : ""}`}
           onClick={() => activeCompany && onSelectCompany(activeCompany.symbol)}
         >
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem" }}>
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              gap: "0.5rem",
+            }}
+          >
             <h2 style={{ margin: 0 }}>
               20-Session Forecast {activeCompany ? `(${activeCompany.symbol})` : ""}
             </h2>
@@ -329,7 +491,7 @@ export function OverviewPage({
           </div>
           {activeForecast && activeForecast.probability_pct !== null ? (
             <div style={{ marginTop: "0.65rem" }}>
-              <div style={{ fontWeight: 700, fontSize: "1rem", marginBottom: "0.45rem" }}>
+              <div style={{ fontWeight: 600, fontSize: "0.96rem", marginBottom: "0.45rem" }}>
                 {activeForecast.label}
               </div>
               <div className="meter-track" style={{ marginBottom: "0.4rem" }}>
@@ -337,16 +499,20 @@ export function OverviewPage({
                   className={`meter-fill ${
                     activeForecast.probability_pct >= 50 ? "emerald" : "amber"
                   }`}
-                  style={{ width: `${Math.min(100, Math.max(0, activeForecast.probability_pct))}%` }}
+                  style={{
+                    width: `${Math.min(100, Math.max(0, activeForecast.probability_pct))}%`,
+                  }}
                 />
               </div>
               <div className="muted num">
-                {activeForecast.non_overlapping_sample_count} non-overlapping 20-session windows · Click to inspect →
+                {activeForecast.non_overlapping_sample_count} non-overlapping 20-session
+                windows · Click to inspect →
               </div>
             </div>
           ) : (
             <div className="empty-state" style={{ marginTop: "0.65rem" }}>
-              {activeForecast?.label ?? "Select a company in the deck to view its 20-session forecast."}
+              {activeForecast?.label ??
+                "Select a company in the deck to view its 20-session forecast."}
             </div>
           )}
         </div>
@@ -358,7 +524,8 @@ export function OverviewPage({
               <li className="status-item">
                 <span>Holdings / CASH</span>
                 <span className="num">
-                  {portfolio.holdings.length} equities · {(portfolio.cash_weight * 100).toFixed(1)}% CASH
+                  {portfolio.holdings.length} equities ·{" "}
+                  {(portfolio.cash_weight * 100).toFixed(1)}% CASH
                 </span>
               </li>
               <li className="status-item">

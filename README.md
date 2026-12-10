@@ -17,10 +17,10 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) and [IMPLEMENTATION_STATUS.md](IMPLEMENTA
   - **Judge:** Synthesizes Bull, Bear, and Quant arguments, lists disagreements and missing evidence, and produces both a plain-language English summary and a Hindi (`Devanagari`) explanation.
 
 ## 3. Data Sources & Terms
-- **Market Data (`yfinance`):** Fetches ~24 months (`period="2y"`) of completed daily EOD candles (`1d_eod`) for NSE tickers (`HDFCBANK.NS`, `ICICIBANK.NS`, `SBIN.NS`, `RELIANCE.NS`, `INFY.NS`, `TCS.NS`, `LT.NS`, `ITC.NS`) and the NIFTY 50 benchmark (`^NSEI`).
+- **Market Data (`yfinance`):** Fetches ~24 months (`period="2y"`) of completed daily EOD candles (`1d_eod`) in batched mode for 15 NSE equities (`HDFCBANK.NS`, `ICICIBANK.NS`, `SBIN.NS`, `RELIANCE.NS`, `INFY.NS`, `TCS.NS`, `LT.NS`, `ITC.NS`, `BHARTIARTL.NS`, `BAJFINANCE.NS`, `HCLTECH.NS`, `HINDUNILVR.NS`, `SUNPHARMA.NS`, `MARUTI.NS`, `AXISBANK.NS`) and 5 Indian indices (`^NSEI`, `^BSESN`, `^NSEBANK`, `^CNXIT`, `^CNXPHARMA`).
 - **EOD Disclosure:** Uses completed daily sessions only (dropping incomplete intraday bars before 15:35 IST on trading days). Never relabels EOD data as live/intraday.
 - **Provenance & Caching:** Every response carries `provider`, `symbol`, `retrieved_at_utc`, `observed_market_date`, `currency`, `interval`, `cache_status` (`hit`/`miss`/`stale`/`unavailable`), and `freshness_status`. Disposable caches are stored in the system temp directory (`/tmp` on Linux/Render).
-- **News & Filings:** Best-effort feeds; currently marked `unavailable` rather than fabricating synthetic news.
+- **News & Filings:** Live news headlines are fetched via `yfinance`, cached (15-min TTL), sanitized through `sanitization.py`, and registered as citable `EV-news-<idx>#s<n>` sentences (never fabricated if empty/unavailable); regulatory filings remain marked `unavailable`.
 
 ## 4. Models & Provider
 - **SDK & Call Path:** `GeminiProvider` uses `google-genai` (`client.models.list()` and `client.aio.models.generate_content()` only — no tool execution or Interactions API).

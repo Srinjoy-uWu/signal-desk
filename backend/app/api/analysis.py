@@ -24,6 +24,7 @@ from backend.app.services.market_service import (
     MarketService,
     get_market_service,
 )
+from backend.app.services.news_service import NewsService, get_news_service
 
 router = APIRouter(prefix="/api", tags=["analysis"])
 
@@ -66,6 +67,7 @@ async def get_company_analysis(
     refresh_market: bool = Query(default=False),
     market_service: MarketService = Depends(get_market_service),
     orchestrator: DebateOrchestrator = Depends(get_debate_orchestrator),
+    news_service: NewsService = Depends(get_news_service),
 ) -> CompanyAnalysisResponse:
     """Return Stage 1 market data, EvidencePack, Stage 2 Debate/Judge, and Stage 3 Forecast."""
     if symbol not in INSTRUMENT_NAMES and symbol not in market_service.instruments:
@@ -80,13 +82,16 @@ async def get_company_analysis(
         if symbol != market_service.benchmark_symbol
         else [symbol]
     )
-    snaps = await market_service.get_many_snapshots_async(
-        symbols, force_refresh=force_market, max_workers=2
+    snaps, news_result = await asyncio.gather(
+        market_service.get_many_snapshots_async(
+            symbols, force_refresh=force_market, max_workers=2
+        ),
+        news_service.get_news_async(symbol, force_refresh=refresh),
     )
     snapshot = snaps[0]
     bench_snapshot = snaps[1] if len(snaps) > 1 else None
 
-    pack = build_evidence_pack(snapshot, bench_snapshot)
+    pack = build_evidence_pack(snapshot, bench_snapshot, news_result=news_result)
     debate = await orchestrator.run_debate(pack, force_refresh=refresh)
     forecast = snapshot.forecast or compute_forecast(
         snapshot.bars,

@@ -88,14 +88,11 @@ export function CitationTrace({
 
       {showGuardrail && warnings.length > 0 && (
         <div
-          className="empty-state"
+          className="empty-state guardrail-note"
           style={{
             marginTop: "0.4rem",
             padding: "0.55rem 0.7rem",
             fontSize: "0.8rem",
-            background: "#fffbeb",
-            borderColor: "#fcd34d",
-            color: "#78350f",
           }}
         >
           <strong>Mechanical Guardrail Note:</strong>

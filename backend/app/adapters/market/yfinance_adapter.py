@@ -26,20 +26,36 @@ INSTRUMENT_NAMES: dict[str, str] = {
     "TCS.NS": "Tata Consultancy Services Ltd",
     "LT.NS": "Larsen & Toubro Ltd",
     "ITC.NS": "ITC Ltd",
+    "BHARTIARTL.NS": "Bharti Airtel Ltd",
+    "BAJFINANCE.NS": "Bajaj Finance Ltd",
+    "HCLTECH.NS": "HCL Technologies Ltd",
+    "HINDUNILVR.NS": "Hindustan Unilever Ltd",
+    "SUNPHARMA.NS": "Sun Pharmaceutical Industries Ltd",
+    "MARUTI.NS": "Maruti Suzuki India Ltd",
+    "AXISBANK.NS": "Axis Bank Ltd",
     "^NSEI": "NIFTY 50 Index",
-    "^CNX100": "NIFTY 100 Index",
+    "^BSESN": "BSE SENSEX Index",
     "^NSEBANK": "NIFTY Bank Index",
+    "^CNXIT": "NIFTY IT Index",
+    "^CNXPHARMA": "NIFTY Pharma Index",
 }
 
 INSTRUMENT_SECTORS: dict[str, str] = {
     "HDFCBANK.NS": "Financials",
     "ICICIBANK.NS": "Financials",
     "SBIN.NS": "Financials",
+    "BAJFINANCE.NS": "Financials",
+    "AXISBANK.NS": "Financials",
     "RELIANCE.NS": "Energy & Telecom",
+    "BHARTIARTL.NS": "Energy & Telecom",
     "INFY.NS": "Information Technology",
     "TCS.NS": "Information Technology",
+    "HCLTECH.NS": "Information Technology",
     "LT.NS": "Industrials",
     "ITC.NS": "Consumer Staples",
+    "HINDUNILVR.NS": "Consumer Staples",
+    "SUNPHARMA.NS": "Healthcare & Pharma",
+    "MARUTI.NS": "Automobiles",
 }
 
 
@@ -152,3 +168,62 @@ class YFinanceMarketDataProvider:
             raise
         except Exception as exc:
             raise MarketProviderError(f"yfinance request failed for {symbol}: {exc}") from exc
+
+    def fetch_many_eod(
+        self, symbols: list[str] | tuple[str, ...], period: str = "2y"
+    ) -> dict[str, MarketSeries]:
+        """Batch-download completed daily EOD bars for multiple symbols via yf.download."""
+        unique = list(dict.fromkeys(symbols))
+        if not unique:
+            return {}
+        if len(unique) == 1:
+            sym = unique[0]
+            try:
+                return {sym: self.fetch_daily_history(sym, period=period)}
+            except MarketProviderError:
+                return {}
+
+        results: dict[str, MarketSeries] = {}
+        try:
+            df = yf.download(
+                tickers=unique,
+                period=period,
+                interval="1d",
+                group_by="ticker",
+                threads=True,
+                progress=False,
+                auto_adjust=False,
+            )
+        except Exception:
+            df = None
+
+        for sym in unique:
+            sub_df = None
+            if df is not None and hasattr(df, "columns"):
+                try:
+                    if hasattr(df.columns, "levels") and sym in df.columns.levels[0]:
+                        sub_df = df[sym].dropna(how="all")
+                    elif sym in df:
+                        sub_df = df[sym]
+                except Exception:
+                    sub_df = None
+
+            if sub_df is not None and hasattr(sub_df, "empty") and not sub_df.empty:
+                try:
+                    results[sym] = parse_yfinance_history(
+                        sub_df,
+                        symbol=sym,
+                        currency="INR",
+                        name=INSTRUMENT_NAMES.get(sym, sym),
+                    )
+                    continue
+                except MarketProviderError:
+                    pass
+
+            # Graceful per-ticker fallback if missing from batch
+            try:
+                results[sym] = self.fetch_daily_history(sym, period=period)
+            except MarketProviderError:
+                continue
+
+        return results

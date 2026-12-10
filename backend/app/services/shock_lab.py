@@ -26,6 +26,7 @@ from backend.app.services.evidence_registry import (
 )
 from backend.app.services.forecast import ForecastResult, compute_forecast
 from backend.app.services.market_service import MarketService
+from backend.app.services.news_service import NewsService, get_news_service
 from backend.app.services.pdf_extractor import PDFExtractionResult, extract_pdf_text_offline
 from backend.app.services.portfolio import (
     PaperPortfolioResponse,
@@ -449,6 +450,7 @@ class ShockLabService:
         symbol: str,
         market_service: MarketService,
         orchestrator: DebateOrchestrator,
+        news_service: NewsService | None = None,
     ) -> ShockRerunResponse:
         item = self._items[item_id]
         if item.verification_report is None:
@@ -465,7 +467,10 @@ class ShockLabService:
             if symbol != market_service.benchmark_symbol
             else None
         )
-        base_pack: EvidencePack = build_evidence_pack(snap, bench_snap)
+        news_result = await (news_service or get_news_service()).get_news_async(symbol)
+        base_pack: EvidencePack = build_evidence_pack(
+            snap, bench_snap, news_result=news_result
+        )
         base_debate = await orchestrator.run_debate(base_pack)
         analyst_cache_reused = base_debate.cache_status == "hit"
 

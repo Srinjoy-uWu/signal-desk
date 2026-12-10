@@ -126,8 +126,8 @@ export function ShockLabPage() {
       </div>
 
       {error && (
-        <div className="card" style={{ marginBottom: "1rem", borderColor: "#ef4444" }}>
-          <strong style={{ color: "#991b1b" }}>Error:</strong> {error}
+        <div className="card error-banner" style={{ marginBottom: "1rem" }}>
+          <strong style={{ color: "var(--rose-text)" }}>Error:</strong> {error}
         </div>
       )}
 
@@ -265,10 +265,10 @@ export function ShockLabPage() {
                 <p style={{ margin: "0.35rem 0" }}>{it.body}</p>
                 {it.sanitization.injection_detected && (
                   <details
-                    className="empty-state"
-                    style={{ padding: "0.55rem", marginBottom: "0.5rem", background: "#fef2f2", borderColor: "#fecaca" }}
+                    className="empty-state audit-danger"
+                    style={{ padding: "0.55rem", marginBottom: "0.5rem" }}
                   >
-                    <summary style={{ cursor: "pointer", fontWeight: 600, color: "#991b1b" }}>
+                    <summary style={{ cursor: "pointer", fontWeight: 600, color: "var(--rose-text)" }}>
                       Sanitization Audit: Removed {it.sanitization.removed_instructions.length} injection sentence(s) ({it.sanitization.matched_rules.join(", ")})
                     </summary>
                     <ul style={{ margin: "0.4rem 0 0 1.2rem", padding: 0 }}>

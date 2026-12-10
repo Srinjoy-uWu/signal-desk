@@ -41,9 +41,9 @@ def create_app(
                 try:
                     svc = get_market_service()
                     await svc.get_many_snapshots_async(
-                        settings.initial_instruments,
+                        settings.watchlist_symbols + settings.index_symbols,
                         force_refresh=False,
-                        max_workers=2,
+                        max_workers=4,
                     )
                 except Exception as exc:
                     logger.warning("Background market warmup skipped: %s", exc)

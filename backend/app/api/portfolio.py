@@ -55,13 +55,13 @@ async def simulate_paper_portfolio(
 ) -> PaperPortfolioResponse:
     """Simulate a custom paper-portfolio subset and risk constraints deterministically."""
     settings = get_settings()
-    allowed = set(settings.portfolio_watchlist)
+    allowed = set(settings.watchlist_symbols)
     deduped = list(dict.fromkeys(payload.symbols))
     invalid = [s for s in deduped if s not in allowed]
     if invalid:
         raise HTTPException(
             status_code=400,
-            detail=f"Unsupported symbol(s): {invalid}. Allowed watchlist: {list(settings.portfolio_watchlist)}",
+            detail=f"Unsupported symbol(s): {invalid}. Allowed watchlist: {list(settings.watchlist_symbols)}",
         )
 
     constraints = PortfolioConstraints(

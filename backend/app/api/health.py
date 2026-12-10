@@ -9,6 +9,7 @@ from backend.app.core.config import get_settings
 from backend.app.models.schemas import HealthResponse, ProviderStatus, StatusResponse
 from backend.app.services.agents import DebateOrchestrator
 from backend.app.services.market_service import MarketService, get_market_service
+from backend.app.services.news_service import NewsService, get_news_service
 
 router = APIRouter(prefix="/api", tags=["system"])
 
@@ -29,6 +30,7 @@ def get_health() -> HealthResponse:
 def get_status(
     market_service: MarketService = Depends(get_market_service),
     orchestrator: DebateOrchestrator = Depends(get_debate_orchestrator),
+    news_service: NewsService = Depends(get_news_service),
 ) -> StatusResponse:
     """Return system, provider, and limitation status."""
     settings = get_settings()
@@ -51,6 +53,7 @@ def get_status(
         )
 
     cache_stats = orchestrator.cache.stats()
+    news_status, news_detail = news_service.status_summary()
     return StatusResponse(
         service=settings.app_name,
         version=settings.app_version,
@@ -73,8 +76,8 @@ def get_status(
             ),
             ProviderStatus(
                 name="news_filings",
-                status="unavailable",
-                detail="Best-effort news/filings feed not yet connected.",
+                status=news_status,
+                detail=f"{news_detail} Regulatory filings remain unavailable.",
             ),
         ],
         last_market_refresh=last_refresh,
@@ -91,7 +94,7 @@ def get_status(
         audit_stats=get_audit_log().stats(),
         known_limitations=[
             "Stage 4: EOD market data, Debate/Judge, 20-session Forecast, Paper Portfolio, and Shock Lab (text + PDF + SSRF guardrails) enabled.",
-            "News and regulatory filings feeds remain best-effort/unavailable; no synthetic news is generated.",
+            "Live news headlines are fetched via yfinance (sanitized & cached); regulatory filings remain unavailable (no synthetic filings generated).",
             "Paper trading and educational research only.",
         ],
     )

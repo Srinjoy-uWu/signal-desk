@@ -179,3 +179,27 @@ def test_market_api_endpoints_with_mock_service(tmp_path: Path) -> None:
     status_res = client.get("/api/status")
     assert status_res.status_code == 200
     assert status_res.json()["last_market_refresh"] is not None
+    mkt_provider = [p for p in status_res.json()["providers"] if p["name"] == "market_data"][0]
+    assert mkt_provider["status"] == "healthy"
+
+
+def test_recent_closes_capped_at_30_and_healthy_partial_cache(tmp_path: Path) -> None:
+    now = datetime.now(timezone.utc)
+    hdfc = _make_series("HDFCBANK.NS", [float(100 + i) for i in range(45)], now)
+    nifty = _make_series("^NSEI", [float(20000 + i) for i in range(45)], now)
+    provider = FakeMarketProvider({"HDFCBANK.NS": hdfc, "^NSEI": nifty})
+    svc = MarketService(
+        provider,
+        MarketDataCache(tmp_path, ttl_seconds=600),
+        instruments=("HDFCBANK.NS", "ICICIBANK.NS", "^NSEI"),
+    )
+
+    snap = svc.get_instrument_snapshot("HDFCBANK.NS")
+    assert len(snap.recent_closes) == 30
+    assert snap.recent_closes[0] == 115.0
+    assert snap.recent_closes[-1] == 144.0
+
+    # 2 fresh cached, 0 stale, 1 uncached -> status must be "healthy" (not "stale")
+    status, _, _, detail = svc.get_cache_status_summary()
+    assert status == "healthy"
+    assert "2/3 fresh" in detail

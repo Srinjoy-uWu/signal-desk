@@ -42,6 +42,7 @@ signal-desk/
 │   │   │   ├── evidence_registry.py # Sentence splitting, deterministic EV-<id>#s<n> IDs & metadata
 │   │   │   ├── citations.py        # Sentence ID resolution, numeric-token normalizer & direction check
 │   │   │   ├── quant.py            # Returns, volatility, relative perf vs NIFTY 50
+│   │   │   ├── news_service.py     # TTL-cached yfinance news ingestion + injection sanitization
 │   │   │   ├── forecast.py         # 20-session beat-NIFTY probability & non-overlapping sample count
 │   │   │   ├── portfolio.py        # Paper allocation, Financials bucket, stress test & forced cash scale
 │   │   │   ├── agents.py           # Bull, Bear, Quant (concurrency <= 2, hash-cached) + Judge (EN/HI)

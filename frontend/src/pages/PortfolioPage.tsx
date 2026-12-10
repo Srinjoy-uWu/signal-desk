@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { getPaperPortfolio, simulatePaperPortfolio } from "../api/client";
+import { SectorDonut, sectorColor } from "../components/SectorDonut";
 import { TrustBadge } from "../components/TrustBadge";
 import type { PaperPortfolioResponse } from "../types/api";
 
@@ -12,6 +13,17 @@ const WATCHLIST_TICKERS = [
   "TCS.NS",
   "LT.NS",
   "ITC.NS",
+];
+
+const ALL_SIMULATABLE_TICKERS = [
+  ...WATCHLIST_TICKERS,
+  "BHARTIARTL.NS",
+  "BAJFINANCE.NS",
+  "HCLTECH.NS",
+  "HINDUNILVR.NS",
+  "SUNPHARMA.NS",
+  "MARUTI.NS",
+  "AXISBANK.NS",
 ];
 
 function fmtInr(val: number | undefined): string {
@@ -205,10 +217,10 @@ export function PortfolioPage() {
 
           <div style={{ marginTop: "0.75rem" }}>
             <div className="muted" style={{ marginBottom: "0.35rem", fontWeight: 600 }}>
-              Select Watchlist Tickers ({selectedSymbols.length} / {WATCHLIST_TICKERS.length}):
+              Select Watchlist Tickers ({selectedSymbols.length} / {ALL_SIMULATABLE_TICKERS.length}):
             </div>
             <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap" }}>
-              {WATCHLIST_TICKERS.map((sym) => {
+              {ALL_SIMULATABLE_TICKERS.map((sym) => {
                 const active = selectedSymbols.includes(sym);
                 return (
                   <button
@@ -362,6 +374,24 @@ export function PortfolioPage() {
                     </span>
                   </li>
                 </ul>
+                <div style={{ marginTop: "0.85rem", paddingTop: "0.75rem", borderTop: "1px solid var(--border)" }}>
+                  <SectorDonut
+                    centerLabel="EQUITY"
+                    centerValue={`${((1 - portfolio.cash_weight) * 100).toFixed(0)}%`}
+                    slices={[
+                      ...portfolio.sector_exposures.map((s, idx) => ({
+                        label: s.sector,
+                        weight: s.weight,
+                        color: sectorColor(idx, s.sector),
+                      })),
+                      {
+                        label: "CASH",
+                        weight: portfolio.cash_weight,
+                        color: sectorColor(99, "CASH"),
+                      },
+                    ]}
+                  />
+                </div>
               </div>
 
               <div className="card">

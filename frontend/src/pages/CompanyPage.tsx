@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { getCompanyAnalysis } from "../api/client";
 import { CitationTrace } from "../components/CitationTrace";
+import { Sparkline } from "../components/Sparkline";
 import { TrustBadge } from "../components/TrustBadge";
 import type {
   CompanyAnalysisResponse,
@@ -16,13 +17,27 @@ interface CompanyPageProps {
 
 type TabKey = "debate" | "evidence" | "forecast";
 
-const STAGE1_SYMBOLS = [
+const UNIVERSE_SYMBOLS = [
   "HDFCBANK.NS",
   "ICICIBANK.NS",
   "SBIN.NS",
   "RELIANCE.NS",
   "INFY.NS",
+  "TCS.NS",
+  "LT.NS",
+  "ITC.NS",
+  "BHARTIARTL.NS",
+  "BAJFINANCE.NS",
+  "HCLTECH.NS",
+  "HINDUNILVR.NS",
+  "SUNPHARMA.NS",
+  "MARUTI.NS",
+  "AXISBANK.NS",
   "^NSEI",
+  "^BSESN",
+  "^NSEBANK",
+  "^CNXIT",
+  "^CNXPHARMA",
 ];
 
 function fmtPct(val: number | null): string {
@@ -32,29 +47,46 @@ function fmtPct(val: number | null): string {
 }
 
 function MiniCloseChart({ bars }: { bars: MarketBar[] }) {
+  const rawId = useId();
+  const gradId = `area-grad-${rawId.replace(/:/g, "")}`;
   if (bars.length < 2) return null;
   const closes = bars.map((b) => b.close);
   const min = Math.min(...closes);
   const max = Math.max(...closes);
   const span = max - min || 1;
   const width = 560;
-  const height = 110;
-  const points = closes
-    .map((c, idx) => {
-      const x = (idx / (closes.length - 1)) * width;
-      const y = height - ((c - min) / span) * (height - 16) - 8;
-      return `${x.toFixed(1)},${y.toFixed(1)}`;
-    })
-    .join(" ");
+  const height = 128;
+  const coords = closes.map((c, idx) => {
+    const x = (idx / (closes.length - 1)) * width;
+    const y = height - ((c - min) / span) * (height - 20) - 10;
+    return { x, y };
+  });
+  const points = coords.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
+  const first = coords[0];
+  const last = coords[coords.length - 1];
+  const areaPath = `M ${first.x.toFixed(1)} ${height} L ${coords
+    .map((p) => `${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
+    .join(" L ")} L ${last.x.toFixed(1)} ${height} Z`;
 
   return (
     <svg
       viewBox={`0 0 ${width} ${height}`}
-      style={{ width: "100%", height: "110px", display: "block" }}
+      style={{ width: "100%", height: "128px", display: "block" }}
       role="img"
       aria-label="Historical EOD closing price chart"
     >
-      <polyline fill="none" stroke="#3730a3" strokeWidth="2" points={points} />
+      <defs>
+        <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#3b82f6" stopOpacity="0.32" />
+          <stop offset="100%" stopColor="#3b82f6" stopOpacity="0.0" />
+        </linearGradient>
+      </defs>
+      <line x1="0" y1={height * 0.25} x2={width} y2={height * 0.25} stroke="var(--border)" strokeDasharray="4 4" />
+      <line x1="0" y1={height * 0.65} x2={width} y2={height * 0.65} stroke="var(--border)" strokeDasharray="4 4" />
+      <path d={areaPath} fill={`url(#${gradId})`} />
+      <polyline fill="none" stroke="var(--accent)" strokeWidth="2.2" points={points} />
+      <circle cx={last.x} cy={last.y} r="5" fill="#3b82f6" fillOpacity="0.3" />
+      <circle cx={last.x} cy={last.y} r="2.6" fill="#60a5fa" />
     </svg>
   );
 }
@@ -70,6 +102,7 @@ export function CompanyPage({
   const [showJudgeClaims, setShowJudgeClaims] = useState(false);
   const [expandedAnalysts, setExpandedAnalysts] = useState<Record<string, boolean>>({});
   const [loading, setLoading] = useState(true);
+  const [symbolFilter, setSymbolFilter] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
@@ -149,25 +182,40 @@ export function CompanyPage({
             and Python 20-session forecast.
           </p>
         </div>
-        <div style={{ display: "flex", gap: "0.45rem", alignItems: "center", flexWrap: "wrap" }}>
-          {STAGE1_SYMBOLS.map((sym) => (
+        <button
+          type="button"
+          className="btn-outline"
+          onClick={() => void loadAnalysis(selectedSymbol, true)}
+          disabled={loading || refreshing}
+        >
+          {refreshing ? "Refreshing..." : "Refresh Analysis"}
+        </button>
+      </div>
+
+      <div className="filter-toolbar">
+        <input
+          type="text"
+          aria-label="Filter tickers"
+          placeholder="Filter 15 stocks & 5 indices..."
+          value={symbolFilter}
+          onChange={(e) => setSymbolFilter(e.target.value)}
+          style={{ width: "210px" }}
+        />
+        <div className="ticker-scroll-strip" role="group" aria-label="Ticker selector">
+          {UNIVERSE_SYMBOLS.filter((sym) =>
+            sym.toLowerCase().includes(symbolFilter.trim().toLowerCase())
+          ).map((sym) => (
             <button
               key={sym}
               type="button"
-              className={`nav-btn ${selectedSymbol === sym ? "active" : ""}`}
+              className={`chip-btn mono ${selectedSymbol === sym ? "active" : ""}`}
+              aria-pressed={selectedSymbol === sym}
               onClick={() => onChangeSymbol(sym)}
+              style={{ whiteSpace: "nowrap" }}
             >
               {sym}
             </button>
           ))}
-          <button
-            type="button"
-            className="btn-outline"
-            onClick={() => void loadAnalysis(selectedSymbol, true)}
-            disabled={loading || refreshing}
-          >
-            {refreshing ? "Refreshing..." : "Refresh"}
-          </button>
         </div>
       </div>
 
@@ -209,28 +257,37 @@ export function CompanyPage({
                     Market data unavailable: {snapshot.error ?? "No EOD bars."}
                   </div>
                 ) : (
-                  <ul className="status-list">
-                    <li className="status-item">
-                      <span>Latest EOD Close ({snapshot.observed_market_date})</span>
-                      <strong>
-                        {snapshot.currency} {snapshot.metrics.latest_close.toFixed(2)}
-                      </strong>
-                    </li>
-                    <li className="status-item">
-                      <span>Daily / Cumulative Return</span>
-                      <span className="num">
-                        {fmtPct(snapshot.metrics.daily_return_pct)} /{" "}
-                        {fmtPct(snapshot.metrics.cumulative_return_pct)}
-                      </span>
-                    </li>
-                    <li className="status-item">
-                      <span>Volatility / Rel Perf vs {snapshot.metrics.benchmark_symbol}</span>
-                      <span className="num">
-                        {fmtPct(snapshot.metrics.annualised_volatility_pct)} /{" "}
-                        {fmtPct(snapshot.metrics.relative_performance_vs_benchmark_pct)}
-                      </span>
-                    </li>
-                  </ul>
+                  <>
+                    <div className="deck-price-row" style={{ marginTop: "0.25rem", marginBottom: "0.65rem" }}>
+                      <div>
+                        <div className="deck-price">
+                          {snapshot.currency} {snapshot.metrics.latest_close.toFixed(2)}
+                        </div>
+                        <div className="muted num" style={{ fontSize: "0.78rem" }}>
+                          Observed {snapshot.observed_market_date} · Daily {fmtPct(snapshot.metrics.daily_return_pct)}
+                        </div>
+                      </div>
+                      <Sparkline
+                        values={snapshot.recent_closes}
+                        positive={(snapshot.metrics.daily_return_pct ?? 0) >= 0}
+                        height={44}
+                        width={170}
+                      />
+                    </div>
+                    <ul className="status-list">
+                      <li className="status-item">
+                        <span>Cumulative Return</span>
+                        <strong className="num">{fmtPct(snapshot.metrics.cumulative_return_pct)}</strong>
+                      </li>
+                      <li className="status-item">
+                        <span>Volatility / Rel Perf vs {snapshot.metrics.benchmark_symbol}</span>
+                        <span className="num">
+                          {fmtPct(snapshot.metrics.annualised_volatility_pct)} /{" "}
+                          {fmtPct(snapshot.metrics.relative_performance_vs_benchmark_pct)}
+                        </span>
+                      </li>
+                    </ul>
+                  </>
                 )}
               </div>
 
@@ -332,7 +389,7 @@ export function CompanyPage({
                         </button>
                       </div>
                       <p>{analysis.debate.judge.balanced_thesis}</p>
-                      <div className="empty-state" style={{ marginTop: "0.75rem", background: "#ffffff" }}>
+                      <div className="empty-state" style={{ marginTop: "0.75rem" }}>
                         <strong>
                           {showHindiJudge
                             ? "सरल हिंदी व्याख्या (First-Time Investor Guide)"
@@ -460,12 +517,22 @@ export function CompanyPage({
                     {analysis.evidence_pack.sentences.map((s) => (
                       <li key={s.evidence_id} className="status-item" style={{ display: "block" }}>
                         <div style={{ display: "flex", gap: "0.4rem", alignItems: "center", flexWrap: "wrap" }}>
-                          <strong>{s.evidence_id}</strong>
+                          <span className="badge">{s.evidence_id}</span>
                           <TrustBadge label={s.trust_label} />
                           <span className="badge">{s.source_category}</span>
                           <span className="muted">
-                            {s.publisher} · {s.retrieved_at_utc}
+                            {s.publisher} · {s.observed_published_at ?? s.retrieved_at_utc}
                           </span>
+                          {(s.canonical_url.startsWith("https://") || s.canonical_url.startsWith("http://")) && (
+                            <a
+                              href={s.canonical_url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              style={{ fontSize: "0.82rem", fontWeight: 600 }}
+                            >
+                              Source ↗
+                            </a>
+                          )}
                         </div>
                         <div style={{ marginTop: "0.25rem" }}>{s.original_text}</div>
                       </li>

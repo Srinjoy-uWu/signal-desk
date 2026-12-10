@@ -41,7 +41,7 @@ export function SideBySideThesis({ rerun }: SideBySideThesisProps) {
       </div>
 
       <div className="two-col-split">
-        <div className="empty-state" style={{ background: "#f8fafc", borderStyle: "solid", borderColor: "#cbd5e1" }}>
+        <div className="empty-state case-panel-base">
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem" }}>
             <strong style={{ color: "var(--text)" }}>Base Case (Locked / Unchanged)</strong>
             <TrustBadge label="VERIFIED_MARKET_DATA" />
@@ -58,9 +58,9 @@ export function SideBySideThesis({ rerun }: SideBySideThesisProps) {
           </p>
         </div>
 
-        <div className="empty-state" style={{ background: "#fffbeb", borderColor: "#f59e0b" }}>
+        <div className="empty-state case-panel-scenario">
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
-            <strong style={{ color: "#78350f" }}>
+            <strong style={{ color: "var(--warn-text)" }}>
               {scenario_case.scenario_badge}
             </strong>
             <TrustBadge label={scenario_case.verification_status} />

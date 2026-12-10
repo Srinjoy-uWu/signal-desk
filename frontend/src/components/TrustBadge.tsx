@@ -3,8 +3,7 @@ interface TrustBadgeProps {
 }
 
 export function TrustBadge({ label }: TrustBadgeProps) {
-  let bg = "#eef2f7";
-  let color = "#334155";
+  let variantClass = "";
   if (
     label === "VERIFIED_MARKET_DATA" ||
     label === "VERIFIED" ||
@@ -12,27 +11,20 @@ export function TrustBadge({ label }: TrustBadgeProps) {
     label === "SUPPORTED" ||
     label === "fresh"
   ) {
-    bg = "#dcfce7";
-    color = "#166534";
+    variantClass = "badge-ok";
   } else if (
     label === "UNSUPPORTED" ||
     label === "FIXTURE" ||
     label === "unavailable" ||
     label === "UNABLE_TO_CHECK"
   ) {
-    bg = "#fee2e2";
-    color = "#991b1b";
+    variantClass = "badge-rose";
   } else if (
     label === "UNTRUSTED_SANITIZED" ||
     label === "UNVERIFIED" ||
     label === "stale"
   ) {
-    bg = "#fef3c7";
-    color = "#78350f";
+    variantClass = "badge-warn";
   }
-  return (
-    <span className="badge" style={{ background: bg, color }}>
-      {label}
-    </span>
-  );
+  return <span className={`badge ${variantClass}`}>{label}</span>;
 }

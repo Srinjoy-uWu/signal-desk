@@ -49,6 +49,7 @@ class InstrumentSnapshot(BaseModel):
     error: str | None
     metrics: QuantMetrics
     forecast: ForecastResult | None = None
+    recent_closes: list[float] = Field(default_factory=list)
     bars: list[MarketBar] = Field(default_factory=list)
 
 
@@ -156,6 +157,7 @@ class MarketService:
             error=series.error,
             metrics=metrics,
             forecast=forecast,
+            recent_closes=[b.close for b in series.bars[-30:]],
             bars=series.bars,
         )
 
@@ -180,23 +182,55 @@ class MarketService:
         force_refresh: bool = False,
         max_workers: int = 4,
     ) -> list[InstrumentSnapshot]:
-        """Fetch multiple instruments concurrently (bounded by max_workers)."""
-        bench_series = await asyncio.to_thread(
-            self.get_series, self.benchmark_symbol, force_refresh=force_refresh
-        )
-        bench_bars = bench_series.bars if bench_series.bars else None
-        semaphore = asyncio.Semaphore(max_workers)
+        """Fetch multiple instruments using batched yf.download when available."""
+        all_needed = list(dict.fromkeys([self.benchmark_symbol, *symbols]))
+        series_map: dict[str, MarketSeries] = {}
+        to_fetch: list[str] = []
 
-        async def _fetch_one(sym: str) -> InstrumentSnapshot:
-            if sym == self.benchmark_symbol:
-                return self._build_snapshot(bench_series, None)
-            async with semaphore:
-                series = await asyncio.to_thread(
-                    self.get_series, sym, force_refresh=force_refresh
+        for sym in all_needed:
+            cached, is_fresh, _ = self.cache.get(sym)
+            if not force_refresh and cached is not None and is_fresh:
+                series_map[sym] = cached.model_copy(
+                    update={"cache_status": "hit", "freshness_status": "fresh", "error": None}
                 )
-            return self._build_snapshot(series, bench_bars if series.bars else None)
+            else:
+                to_fetch.append(sym)
 
-        return list(await asyncio.gather(*(_fetch_one(s) for s in symbols)))
+        if to_fetch and hasattr(self.provider, "fetch_many_eod") and len(to_fetch) > 1:
+            try:
+                batched = await asyncio.to_thread(
+                    self.provider.fetch_many_eod, to_fetch, self.period
+                )
+                for sym, s in batched.items():
+                    self.cache.put(s)
+                    series_map[sym] = s
+            except Exception as exc:
+                logger.warning("Batched fetch_many_eod failed, falling back per-symbol: %s", exc)
+
+        remaining = [sym for sym in all_needed if sym not in series_map]
+        if remaining:
+            semaphore = asyncio.Semaphore(max_workers)
+
+            async def _fetch_missing(sym: str) -> tuple[str, MarketSeries]:
+                async with semaphore:
+                    s = await asyncio.to_thread(
+                        self.get_series, sym, force_refresh=force_refresh
+                    )
+                return sym, s
+
+            for sym, s in await asyncio.gather(*(_fetch_missing(s) for s in remaining)):
+                series_map[sym] = s
+
+        bench_series = series_map.get(self.benchmark_symbol)
+        bench_bars = bench_series.bars if (bench_series and bench_series.bars) else None
+
+        return [
+            self._build_snapshot(
+                series_map[sym],
+                None if sym == self.benchmark_symbol else (bench_bars if series_map[sym].bars else None),
+            )
+            for sym in symbols
+        ]
 
     async def get_overview_async(
         self, *, force_refresh: bool = False
@@ -250,12 +284,12 @@ class MarketService:
                 if age is not None and (min_age is None or age < min_age):
                     min_age = age
 
-        if fresh_count == len(self.instruments):
+        if fresh_count > 0 and stale_count == 0:
             return (
-                "available",
+                "healthy",
                 latest_ts,
                 min_age,
-                f"yfinance EOD cache fresh for {fresh_count}/{len(self.instruments)} instruments.",
+                f"yfinance EOD cache healthy ({fresh_count}/{len(self.instruments)} fresh).",
             )
         if fresh_count + stale_count > 0:
             return (
@@ -284,5 +318,5 @@ def get_market_service() -> MarketService:
         ),
         period=settings.market_history_period,
         benchmark_symbol=settings.benchmark_symbol,
-        instruments=settings.portfolio_watchlist + settings.index_symbols,
+        instruments=settings.watchlist_symbols + settings.index_symbols,
     )
