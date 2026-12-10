@@ -20,7 +20,8 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) and [IMPLEMENTATION_STATUS.md](IMPLEMENTA
 - **Market Data (`yfinance`):** Fetches ~24 months (`period="2y"`) of completed daily EOD candles (`1d_eod`) in batched mode (`yf.download` + startup cache warm-up) for 15 NSE equities (`HDFCBANK.NS`, `ICICIBANK.NS`, `SBIN.NS`, `RELIANCE.NS`, `INFY.NS`, `TCS.NS`, `LT.NS`, `ITC.NS`, `BHARTIARTL.NS`, `BAJFINANCE.NS`, `HCLTECH.NS`, `HINDUNILVR.NS`, `SUNPHARMA.NS`, `MARUTI.NS`, `AXISBANK.NS`) and 5 Indian indices (`^NSEI`, `^BSESN`, `^NSEBANK`, `^CNXIT`, `^CNXPHARMA`).
 - **EOD Disclosure:** Uses completed daily sessions only (dropping incomplete intraday bars before 15:35 IST on trading days). Never relabels EOD data as live/intraday.
 - **Provenance & Caching:** Every response carries `provider`, `symbol`, `retrieved_at_utc`, `observed_market_date`, `currency`, `interval`, `cache_status` (`hit`/`miss`/`stale`/`unavailable`), and `freshness_status`. Disposable caches are stored in the system temp directory (`/tmp` on Linux/Render).
-- **News & Filings:** Live news headlines are fetched via `yfinance`, cached (15-min TTL), sanitized through `sanitization.py`, and registered as citable `EV-news-<idx>#s<n>` sentences (never fabricated if empty/unavailable); regulatory filings remain marked `unavailable`.
+- **News & Filings:** Live news headlines are fetched via `yfinance` (`.news`), cached (15-min TTL), sanitized through `sanitization.py`, and registered as citable `EV-news-<idx>#s<n>` sentences (never fabricated if empty/unavailable); regulatory filings remain marked `unavailable`.
+- **Allowlisted Corroboration:** Optional Shock Lab URL verification permits `https://` to exact hostnames `rbi.org.in` and `nseindia.com` only (SSRF-protected).
 
 ## 4. Models & Provider
 - **SDK & Call Path:** `GeminiProvider` uses `google-genai` (`client.models.list()` and `client.aio.models.generate_content()` only — no tool execution or Interactions API).
@@ -49,6 +50,18 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) and [IMPLEMENTATION_STATUS.md](IMPLEMENTA
 - **Hard Constraints:** `max_single_position_weight = 0.25`, `max_sector_weight = 0.35`, `min_cash_weight = 0.15`, `max_stress_loss_pct = 0.08`.
 - **Stress Scaling & Audit:** Evaluates defined drawdowns (`Broad Market -10%` and `Financials -15% / Market -7%`). If worst-case stress loss exceeds `8%`, Python automatically scales risky positions down into `CASH` and logs pre/post weights and losses.
 - **Paper-Only Guarantee:** Zero brokerage APIs, credentials, or real-money order routes.
+
+## 8.1 Handbook 8-Requirement & Market Shock Traceability
+| Requirement | Implementation in SIGNAL DESK |
+|---|---|
+| 1. Grounded Multi-Agent Debate | Bull, Bear & Quant (`asyncio.Semaphore(2)`) + Judge over read-only `EvidencePack` (`EV-<doc>#s<n>`) |
+| 2. Sentence-Level Citations & Guardrails | `citations.py` resolves `EV-id#sN`, flags unknown IDs `UNSUPPORTED`, normalizes numbers & checks direction |
+| 3. Python Numeric Authority | `quant.py`, `forecast.py`, and `portfolio.py` own 100% of numbers; Pydantic `extra="forbid"` blocks LLM overrides |
+| 4. 20-Session Forecast & Calibration | `{X}% probability to beat NIFTY 50 over 4 weeks (20 trading sessions)`, non-overlapping windows, Brier score |
+| 5. Risk-Managed Paper Portfolio | Inverse-vol sizing, `Financials` 35% cap (`HDFCBANK`/`ICICIBANK`/`SBIN`/`BAJFINANCE`/`AXISBANK`), forced cash scaling |
+| 6. Bilingual Accessibility (Hindi Bonus) | Single-call Judge produces both plain-language English and Devanagari Hindi (`सरल हिंदी`) summaries |
+| 7. Live Market Shock & Base Isolation | `ShockLabService` (`UNVERIFIED` start, `IF TRUE` Scenario, Base thesis/forecast 100% unchanged, cached analyst reuse) |
+| 8. Manipulation & SSRF Defense | EN/Hindi/Hinglish/zero-width/HTML-comment sanitization, offline `pypdf` page provenance, exact-host `rbi.org.in`/`nseindia.com` HTTPS fetcher |
 
 ## 9. Local Setup, Tests & Render Deployment
 
