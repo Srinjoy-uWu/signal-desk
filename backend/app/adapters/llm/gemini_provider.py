@@ -334,7 +334,7 @@ class GeminiProvider:
                         break
                     if self._is_503_unavailable(exc):
                         if attempt == 0:
-                            await asyncio.sleep(0.5)
+                            await asyncio.sleep(2.0)
                             continue
                         break
                     raise LLMUnavailableError(msg) from exc
