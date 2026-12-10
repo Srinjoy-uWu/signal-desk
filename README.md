@@ -8,13 +8,13 @@
 ## 2. Architecture & Agent Roles
 See [ARCHITECTURE.md](ARCHITECTURE.md) and [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) for the full contract and stage log.
 
-- **Single-Origin Service:** FastAPI (`backend/app/`) exposes `/api/*` and serves the built React + Vite Dark Obsidian Terminal SPA (`frontend/dist/`) with inline SVG sparklines, a sector allocation donut chart, and quick search/sector filters from one origin.
-- **Five UI Screens:** Overview, Company (Debate & Judge, Evidence, Forecast), Portfolio, Shock Lab / Feed, and Status.
+- **Single-Origin Service:** FastAPI (`backend/app/`) exposes `/api/*` and serves the built React + Vite SPA (`frontend/dist/`) with a persistent **Dark Obsidian / Institutional Light** theme toggle (zero-flash reload), inline SVG sparklines, a sector allocation donut chart, and quick search/sector filters from one origin.
+- **Five UI Screens:** Overview, Company (Debate & Judge with full-debate **English / हिंदी** toggle, Evidence, Forecast), Portfolio, Shock Lab / Feed, and Status.
 - **Agents (No Numeric Authority):**
-  - **Bull Analyst:** Constructive thesis grounded strictly in `EV-<doc>#s<n>` evidence IDs.
-  - **Bear Analyst:** Skeptical/risk thesis grounded strictly in `EV-<doc>#s<n>` evidence IDs.
-  - **Quant Analyst:** Interprets Python-computed return, volatility, and relative-performance metrics.
-  - **Judge:** Synthesizes Bull, Bear, and Quant arguments, lists disagreements and missing evidence, and produces both a plain-language English summary and a Hindi (`Devanagari`) explanation.
+  - **Bull Analyst:** Constructive thesis grounded strictly in `EV-<doc>#s<n>` evidence IDs, with optional `summary_hi` & `claim_hi` Hindi fields.
+  - **Bear Analyst:** Skeptical/risk thesis grounded strictly in `EV-<doc>#s<n>` evidence IDs, with optional `summary_hi` & `claim_hi` Hindi fields.
+  - **Quant Analyst:** Interprets Python-computed return, volatility, and relative-performance metrics, with optional `summary_hi` & `claim_hi` Hindi fields.
+  - **Judge:** Synthesizes Bull, Bear, and Quant arguments, lists disagreements and missing evidence, and produces both a plain-language English summary and a Hindi (`Devanagari`) explanation; citation guardrails (`citations.py`) always validate against English claims and `EV-<id>#s<n>` IDs.
 
 ## 3. Data Sources & Terms
 - **Market Data (`yfinance`):** Fetches ~24 months (`period="2y"`) of completed daily EOD candles (`1d_eod`) in batched mode (`yf.download` + startup cache warm-up) for 15 NSE equities (`HDFCBANK.NS`, `ICICIBANK.NS`, `SBIN.NS`, `RELIANCE.NS`, `INFY.NS`, `TCS.NS`, `LT.NS`, `ITC.NS`, `BHARTIARTL.NS`, `BAJFINANCE.NS`, `HCLTECH.NS`, `HINDUNILVR.NS`, `SUNPHARMA.NS`, `MARUTI.NS`, `AXISBANK.NS`) and 5 Indian indices (`^NSEI`, `^BSESN`, `^NSEBANK`, `^CNXIT`, `^CNXPHARMA`).
@@ -59,7 +59,7 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) and [IMPLEMENTATION_STATUS.md](IMPLEMENTA
 | 3. Python Numeric Authority | `quant.py`, `forecast.py`, and `portfolio.py` own 100% of numbers; Pydantic `extra="forbid"` blocks LLM overrides |
 | 4. 20-Session Forecast & Calibration | `{X}% probability to beat NIFTY 50 over 4 weeks (20 trading sessions)`, non-overlapping windows, Brier score |
 | 5. Risk-Managed Paper Portfolio | Inverse-vol sizing, `Financials` 35% cap (`HDFCBANK`/`ICICIBANK`/`SBIN`/`BAJFINANCE`/`AXISBANK`), forced cash scaling |
-| 6. Bilingual Accessibility (Hindi Bonus) | Single-call Judge produces both plain-language English and Devanagari Hindi (`सरल हिंदी`) summaries |
+| 6. Bilingual Accessibility (Hindi Bonus) | Full-debate **English / हिंदी** toggle across Bull, Bear, Quant, and Judge (`summary_hi`, `claim_hi`, `hindi_explanation`) with citation guardrails preserved |
 | 7. Live Market Shock & Base Isolation | `ShockLabService` (`UNVERIFIED` start, `IF TRUE` Scenario, Base thesis/forecast 100% unchanged, cached analyst reuse) |
 | 8. Manipulation & SSRF Defense | EN/Hindi/Hinglish/zero-width/HTML-comment sanitization, offline `pypdf` page provenance, exact-host `rbi.org.in`/`nseindia.com` HTTPS fetcher |
 

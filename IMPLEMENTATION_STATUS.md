@@ -1,7 +1,7 @@
 # SIGNAL DESK — Implementation Status
 
-**Last Updated:** 2026-12-10T16:52+05:30
-**Current Stage:** Stages 0–4 + Pillars 1–4 (15 NSE + 5 Indices, Live Sanitized News, Dark Obsidian Terminal UI) complete; ready for Stage 5 Render deployment & submission
+**Last Updated:** 2026-12-10T17:51+05:30
+**Current Stage:** Stages 0–4 + Pillars 1–4 + Full EN/Hindi Debate & Light/Dark Theme Toggle complete; ready for Round 1 & Render deployment
 
 ## Stage Checklist
 
@@ -61,10 +61,11 @@
   - [x] Expanded `watchlist_symbols` to 15 NSE equities (`HDFCBANK.NS` .. `AXISBANK.NS`) + 5 Indian indices (`^NSEI`, `^BSESN`, `^NSEBANK`, `^CNXIT`, `^CNXPHARMA`) with batched `yf.download` `fetch_many_eod`, 30-day `recent_closes`, startup warm-up, and `"healthy"` `market_data` status reporting
   - [x] Added `NewsService` (`backend/app/services/news_service.py`) with 15-minute TTL cache, 5s timeout, nested & flat `yfinance` schema parsing, mandatory `sanitization.py` stripping, citable `EV-news-<idx>#s<n>` evidence registration, and `/api/status` `news_filings` live/degraded/configured reporting
   - [x] Upgraded frontend to Dark Obsidian Terminal UI (`Inter` + `JetBrains Mono`, radial top-glow, left sidebar + top ticker quick-jump, pure SVG `<Sparkline />`, `<SectorDonut />`, gradient EOD area chart, and search + sector filter toolbar) while preserving 100% of Python numeric authority, citations, Hindi toggle, and Shock Lab isolation
+  - [x] Extended **English / हिंदी** toggle across Bull, Bear, Quant, and Judge (`aef3ef0`) and added **Institutional Light / Dark Obsidian** theme toggle with zero-flash `localStorage` persistence (`8ea1762`)
   - [x] **Gate verified:**
-    - `.\.venv\Scripts\python.exe -m pytest -v` → **61 passed in 3.33s** (0 warnings)
+    - `.\.venv\Scripts\python.exe -m pytest -v` → **61 passed in 3.02s** (0 warnings)
     - `.\frontend\node_modules\.bin\tsc.cmd -p .\frontend\tsconfig.json --noEmit` → exit code `0`
-    - `npm --prefix frontend run build` → `tsc -b && vite build` succeeded in `585ms` (`41` modules)
+    - `npm --prefix frontend run build` → `tsc -b && vite build` succeeded in `533ms` (`41` modules)
 
 - [ ] **Stage 5 — Deployment and submission**
   - [x] Added `render.yaml`, `requirements.txt`, and complete handbook-compliant `README.md`
