@@ -335,8 +335,8 @@ async def test_gemini_503_retries_and_falls_back_to_next_discovered_model(monkey
     )
     assert res.stance_summary == "Fallback succeeded"
     assert provider.selected_model_id == "gemini-3.6-flash"
-    # 2 attempts on gemini-3.8-flash (initial + 1 retry) + 1 success on gemini-3.6-flash
-    assert calls == ["gemini-3.8-flash", "gemini-3.8-flash", "gemini-3.6-flash"]
+    # 3 attempts on gemini-3.8-flash (initial + 2 retries) + 1 success on gemini-3.6-flash
+    assert calls == ["gemini-3.8-flash", "gemini-3.8-flash", "gemini-3.8-flash", "gemini-3.6-flash"]
 
 
 @pytest.mark.anyio

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import random
 import re
 import time
 from typing import TypeVar
@@ -285,7 +286,7 @@ class GeminiProvider:
         saw_quota = False
 
         for model_id in ordered_models:
-            for attempt in range(2):
+            for attempt in range(3):
                 try:
                     response = await asyncio.wait_for(
                         client.aio.models.generate_content(
@@ -333,8 +334,9 @@ class GeminiProvider:
                     if isinstance(exc, asyncio.TimeoutError):
                         break
                     if self._is_503_unavailable(exc):
-                        if attempt == 0:
-                            await asyncio.sleep(2.0)
+                        if attempt < 2:
+                            base_delay = 1.5 if attempt == 0 else 3.5
+                            await asyncio.sleep(base_delay + random.uniform(0.0, 0.5))
                             continue
                         break
                     raise LLMUnavailableError(msg) from exc
