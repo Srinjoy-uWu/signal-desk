@@ -31,6 +31,8 @@ class StatusResponse(BaseModel):
     providers: list[ProviderStatus]
     last_market_refresh: str | None
     cache_age_seconds: int | None
+    llm_provider: str = "gemini"
+    llm_model: str | None = None
     llm_model_id: str | None = None
     active_model: str | None = None
     candidate_models: list[str] = []

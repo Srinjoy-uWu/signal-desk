@@ -23,9 +23,9 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) and [IMPLEMENTATION_STATUS.md](IMPLEMENTA
 - **News & Filings:** Live news headlines are fetched via `yfinance` (`.news`), cached (15-min TTL), sanitized through `sanitization.py`, and registered as citable `EV-news-<idx>#s<n>` sentences (never fabricated if empty/unavailable); regulatory filings remain marked `unavailable`.
 - **Allowlisted Corroboration:** Optional Shock Lab URL verification permits `https://` to exact hostnames `rbi.org.in` and `nseindia.com` only (SSRF-protected).
 
-## 4. Models & Provider
-- **SDK & Call Path:** `GeminiProvider` uses `google-genai` (`client.models.list()` and `client.aio.models.generate_content()` only — no tool execution or Interactions API).
-- **Key-Adaptive Discovery & Fallback:** Discovers available `generateContent`-capable models at runtime scoped by non-secret key fingerprint, ranking stronger/current Flash-Lite and Flash models unlocked by the active key and falling back seamlessly on `429`, `503`, `404`, or timeouts.
+## 4. Models & Provider (Universal Multi-Provider LLM Layer)
+- **Default Gemini (`google-genai`):** When `GEMINI_API_KEY` is set, `GeminiProvider` uses `google-genai` (`client.models.list()` and `client.aio.models.generate_content()` only — no tool execution or Interactions API), with key-adaptive runtime model discovery and exponential backoff on `429`/`503`/`404`.
+- **Universal Provider Support (`httpx`):** Plug in **any** provider key via `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GROQ_API_KEY`, `OPENROUTER_API_KEY`, `DEEPSEEK_API_KEY`, `XAI_API_KEY`, `MISTRAL_API_KEY`, `TOGETHER_API_KEY`, or universal `LLM_API_KEY` (auto-detected by prefix `AIza`, `sk-ant-`, `gsk_`, `sk-or-`, `xai-`, `sk-`), plus optional `LLM_PROVIDER`, `LLM_MODEL`, and `LLM_BASE_URL` (e.g. `http://localhost:11434/v1` for local Ollama).
 - **Tier-Aware Concurrency & Caching:** Bull, Bear, and Quant run with tier-adaptive concurrency (`2` default, stepping down safely on `429`), followed by 1 Judge call (4 calls total). Outputs are cached by SHA-256 `evidence_hash` so unchanged packs reuse cached results (`0` repeat calls).
 
 ## 5. AI Coding Assistant Disclosure

@@ -38,18 +38,23 @@ def get_status(
         market_service.get_cache_status_summary()
     )
     provider = orchestrator.provider
+    provider_name = str(getattr(provider, "provider_name", "gemini"))
     model_id = provider.selected_model_id
     if not provider.is_configured:
         gemini_status = "not_configured"
-        gemini_detail = "GEMINI_API_KEY not set; LLM debate unavailable."
+        gemini_detail = "No LLM API key configured; LLM debate unavailable."
     elif model_id:
         gemini_status = "available"
-        gemini_detail = f"Runtime-discovered Flash model: {model_id}"
+        gemini_detail = (
+            f"Runtime-discovered Flash model: {model_id}"
+            if provider_name == "gemini"
+            else f"{provider_name} active model: {model_id}"
+        )
     else:
         gemini_status = "configured"
         gemini_detail = (
             getattr(provider, "last_error", None)
-            or "GEMINI_API_KEY configured; model discovery runs on first analysis."
+            or f"{provider_name} API key configured; model discovery runs on first analysis."
         )
 
     cache_stats = orchestrator.cache.stats()
@@ -82,6 +87,8 @@ def get_status(
         ],
         last_market_refresh=last_refresh,
         cache_age_seconds=cache_age,
+        llm_provider=provider_name,
+        llm_model=model_id,
         llm_model_id=model_id,
         active_model=model_id,
         candidate_models=list(getattr(provider, "candidate_models", [])),

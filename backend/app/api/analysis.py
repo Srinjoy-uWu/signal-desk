@@ -8,7 +8,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
-from backend.app.adapters.llm.gemini_provider import GeminiProvider
+from backend.app.adapters.llm.factory import get_llm_provider
 from backend.app.adapters.market.yfinance_adapter import INSTRUMENT_NAMES
 from backend.app.core.config import get_settings
 from backend.app.services.agents import (
@@ -48,10 +48,7 @@ def get_debate_orchestrator() -> DebateOrchestrator:
     """Singleton DebateOrchestrator configured from Settings."""
     settings = get_settings()
     return DebateOrchestrator(
-        provider=GeminiProvider(
-            api_key=settings.gemini_api_key,
-            model_override=settings.gemini_model_override,
-        ),
+        provider=get_llm_provider(settings),
         cache=DebateCache(
             cache_dir=settings.cache_dir,
             ttl_seconds=settings.gemini_cache_ttl_seconds,

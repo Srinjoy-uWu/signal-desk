@@ -14,6 +14,19 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     gemini_api_key: str | None = None
     gemini_model_override: str | None = None
+    # Universal multi-provider LLM overrides (optional; auto-detects if unset)
+    llm_provider: str = "auto"
+    llm_api_key: str | None = None
+    llm_model: str | None = None
+    llm_base_url: str | None = None
+    openai_api_key: str | None = None
+    anthropic_api_key: str | None = None
+    groq_api_key: str | None = None
+    openrouter_api_key: str | None = None
+    deepseek_api_key: str | None = None
+    xai_api_key: str | None = None
+    mistral_api_key: str | None = None
+    together_api_key: str | None = None
     cache_dir: str = str(Path(tempfile.gettempdir()) / "signal-desk-cache")
 
     # Non-negotiable operational & risk defaults
